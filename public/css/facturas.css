@@ -261,8 +261,19 @@
 
 .modal-xxl {
     /* Solo usado en creación/edición de factura: más aprovechamiento de pantalla */
-    max-width: min(1300px, 98vw);
+    max-width: min(1400px, 98vw);
     width: 100%;
+}
+
+.modal-overlay .modal-sector.modal-factura-detalle-dialog {
+    width: min(1400px, 96vw);
+    max-width: 1400px;
+    max-height: 92vh;
+    box-sizing: border-box;
+}
+
+#modalVerFactura .modal-dialog {
+    max-width: min(1400px, 98vw);
 }
 
 /* Modal de factura: más alto para ver datos, tabla de renglones y totales */
@@ -614,7 +625,7 @@
 
 /* Anchos de columnas */
 .detalles-table th:nth-child(1),
-.detalles-table td:nth-child(1) { width: 100px; }
+.detalles-table td:nth-child(1) { width: 140px; }
 .detalles-table th:nth-child(2),
 .detalles-table td:nth-child(2) { width: 120px; }
 .detalles-table th:nth-child(3),
@@ -622,7 +633,7 @@
 .detalles-table th:nth-child(4),
 .detalles-table td:nth-child(4) { width: auto; min-width: 150px; }
 .detalles-table th:nth-child(5),
-.detalles-table td:nth-child(5) { width: 100px; }
+.detalles-table td:nth-child(5) { width: 125px; }
 .detalles-table th:nth-child(6),
 .detalles-table td:nth-child(6) { width: 90px; }
 .detalles-table th:nth-child(7),
@@ -630,7 +641,7 @@
 .detalles-table th:nth-child(8),
 .detalles-table td:nth-child(8) { width: 100px; }
 .detalles-table th:nth-child(9),
-.detalles-table td:nth-child(9) { width: 100px; }
+.detalles-table td:nth-child(9) { width: 125px; }
 .detalles-table th:nth-child(10),
 .detalles-table td:nth-child(10) { width: 78px; overflow: visible; text-overflow: clip; }
 
@@ -1509,6 +1520,238 @@
 /* ============================================
    ESTILOS PARA RENGLONES PENDIENTES/COMPLETADOS
    ============================================ */
+.modal-vincular-sucursal-factura {
+    z-index: 130050;
+}
+
+.modal-vincular-sucursal-factura .modal-vincular-sucursal-dialog {
+    width: min(920px, calc(100vw - 32px));
+    max-width: 920px;
+    height: min(650px, calc(100vh - 32px));
+    max-height: calc(100vh - 32px);
+    box-sizing: border-box;
+}
+
+.modal-vincular-sucursal-dialog .modal-sector-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.modal-vincular-sucursal-dialog #buscarUbicacionVincularFactura {
+    margin-bottom: 12px;
+}
+
+.vincular-sucursal-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.vincular-sucursal-lista {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.vincular-sucursal-lista h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+}
+
+.vincular-sucursal-lista h3 span {
+    color: #64748b;
+    font-weight: 400;
+    font-size: 13px;
+}
+
+.tabla-vincular-sucursal-wrap {
+    flex: 1 1 auto;
+    min-height: 220px;
+    max-height: 390px;
+    overflow: auto;
+    border: 1px solid #dbe3ea;
+    border-radius: 6px;
+}
+
+.tabla-vincular-sucursal {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.tabla-vincular-sucursal th,
+.tabla-vincular-sucursal td {
+    padding: 9px 10px;
+    border-bottom: 1px solid #e5e7eb;
+    text-align: left;
+}
+
+.tabla-vincular-sucursal th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #f1f5f9;
+}
+
+.tabla-vincular-sucursal th:nth-child(1),
+.tabla-vincular-sucursal td:nth-child(1) {
+    width: 44px;
+    text-align: center;
+}
+
+.tabla-vincular-sucursal th:nth-child(2),
+.tabla-vincular-sucursal td:nth-child(2) {
+    width: 100px;
+}
+
+.tabla-vincular-sucursal tbody tr {
+    cursor: pointer;
+}
+
+.tabla-vincular-sucursal tbody tr:hover,
+.tabla-vincular-sucursal tbody tr.seleccionado {
+    background: #e8f2ff;
+}
+
+.tabla-vincular-sectores th:nth-child(2),
+.tabla-vincular-sectores td:nth-child(2) {
+    width: auto;
+}
+
+.tabla-vincular-sucursal .td-vacio {
+    text-align: center;
+    color: #64748b;
+    padding: 18px;
+}
+
+@media (max-width: 700px) {
+    .modal-vincular-sucursal-factura .modal-vincular-sucursal-dialog {
+        width: calc(100vw - 16px);
+        height: calc(100vh - 16px);
+    }
+
+    .vincular-sucursal-grid {
+        grid-template-columns: 1fr;
+        overflow-y: auto;
+    }
+
+    .tabla-vincular-sucursal-wrap {
+        max-height: 260px;
+    }
+}
+
+.modal-vincular-equipo-factura {
+    z-index: 130050;
+}
+
+.modal-vincular-equipo-factura .modal-vincular-equipo-dialog {
+    width: min(1100px, calc(100vw - 32px));
+    max-width: 1100px;
+    height: min(80vh, 760px);
+    max-height: calc(100vh - 32px);
+    box-sizing: border-box;
+}
+
+.modal-vincular-equipo-dialog .modal-sector-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.modal-vincular-equipo-dialog .modal-sector-body > label {
+    display: block;
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+
+.modal-vincular-equipo-dialog #buscarEquipoVincularFactura {
+    margin-bottom: 12px;
+}
+
+.tabla-vincular-equipo-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: min(48vh, 420px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    border: 1px solid #dbe3ea;
+    border-radius: 6px;
+}
+
+.tabla-vincular-equipo {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.tabla-vincular-equipo th,
+.tabla-vincular-equipo td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #e5e7eb;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.tabla-vincular-equipo th:nth-child(1),
+.tabla-vincular-equipo td:nth-child(1) { width: 44px; }
+.tabla-vincular-equipo th:nth-child(2),
+.tabla-vincular-equipo td:nth-child(2) { width: 64px; }
+.tabla-vincular-equipo th:nth-child(3),
+.tabla-vincular-equipo td:nth-child(3) { width: 22%; }
+.tabla-vincular-equipo th:nth-child(4),
+.tabla-vincular-equipo td:nth-child(4) { width: 16%; }
+.tabla-vincular-equipo th:nth-child(5),
+.tabla-vincular-equipo td:nth-child(5) { width: 20%; }
+
+@media (max-width: 600px) {
+    .modal-vincular-equipo-factura .modal-vincular-equipo-dialog {
+        width: calc(100vw - 16px);
+    }
+
+    .tabla-vincular-equipo th,
+    .tabla-vincular-equipo td {
+        padding: 6px 4px;
+    }
+
+    .tabla-vincular-equipo th:nth-child(1),
+    .tabla-vincular-equipo td:nth-child(1) { width: 36px; }
+    .tabla-vincular-equipo th:nth-child(2),
+    .tabla-vincular-equipo td:nth-child(2) { width: 44px; }
+}
+
+.tabla-vincular-equipo thead {
+    position: sticky;
+    top: 0;
+    background: #f1f5f9;
+    z-index: 1;
+}
+
+.tabla-vincular-equipo tbody tr {
+    cursor: pointer;
+}
+
+.tabla-vincular-equipo tbody tr:hover,
+.tabla-vincular-equipo tbody tr.seleccionado {
+    background: #e8f2ff;
+}
+
+.tabla-vincular-equipo .td-vacio {
+    text-align: center;
+    color: #64748b;
+    padding: 18px;
+}
+
+.detalle-row.renglon-vinculo-pendiente {
+    background: linear-gradient(90deg, #fff3cd 0%, #ffeaa7 100%) !important;
+    border-left: 4px solid #ffc107 !important;
+}
+
 .detalle-row.renglon-pendiente { 
     background: linear-gradient(90deg, #fff3cd 0%, #ffeaa7 100%) !important; 
     border-left: 4px solid #ffc107 !important;
@@ -1606,6 +1849,16 @@
     vertical-align: middle;
 }
 
+.detalle-row-equipos-readonly {
+    border-left: 4px solid #28a745;
+}
+
+.detalle-row-equipos-readonly td {
+    padding: 5px 10px;
+    background: #e8f5e8;
+    font-size: 0.85em;
+}
+
 .factura-detalle-vacio {
     padding: 18px;
     border: 1px dashed #cbd5e1;
@@ -1650,6 +1903,23 @@
 .equipos-resumen-row {
     font-family: monospace;
     white-space: nowrap;
+}
+
+.mano-obra-sucursal-resumen {
+    display: inline-block;
+    max-width: 100%;
+    color: #1d3557;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.detalle-row-mano-obra-sucursal td {
+    background: #e8f5e8 !important;
+    border-left: 4px solid #28a745;
+    border-bottom: 1px solid #bcd8bd;
+    padding: 7px 10px;
 }
 
 .equipos-resumen-col {

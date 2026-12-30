@@ -26,6 +26,7 @@
                         <span class="sort-icon">↕</span>
                     </th>
                     <th>Observación</th>
+                    <th>Usuario</th>
                     <th class="sortable" data-column="created_at" data-order="desc">
                         Fecha
                         <span class="sort-icon">↕</span>
@@ -38,11 +39,12 @@
                     <td>{{ $item->accion }}</td>
                     <td>{{ $item->detalle }}</td>
                     <td>{{ $item->observacion ?? '—' }}</td>
+                    <td>{{ $item->usuario?->name ?? '—' }}</td>
                     <td>{{ $item->created_at?->format('d/m/Y H:i') }}</td>
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="4" class="td-vacio">No hay registros para este equipo.</td>
+                    <td colspan="5" class="td-vacio">No hay registros para este equipo.</td>
                 </tr>
                 @endforelse
             </tbody>

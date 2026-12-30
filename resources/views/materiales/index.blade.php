@@ -16,6 +16,7 @@
     data-actualizar-base="{{ url('/materiales') }}"
     data-baja-base="{{ url('/materiales') }}"
     data-movimientos-stock-base="{{ url('/materiales') }}"
+    data-series-stock-base="{{ url('/materiales') }}"
 >
     <header class="hm-header">
         <h1>Materiales</h1>
@@ -30,6 +31,9 @@
             </button>
             <button type="button" class="btn btn-primario tool-btn" data-toolbar-key="e" id="btnMaterialEditar" disabled>
                 <span class="tool-icon">✏️</span><span class="tool-label"><span class="acc-k">E</span>ditar</span>
+            </button>
+            <button type="button" class="btn btn-primario tool-btn" id="btnMaterialVerSeries" disabled hidden>
+                <span class="tool-icon">#</span><span class="tool-label">Ver Series</span>
             </button>
             <button type="button" class="btn btn-baja tool-btn" data-toolbar-key="l" id="btnMaterialEliminar" disabled>
                 <span class="tool-icon">🗑️</span><span class="tool-label">E<span class="acc-k">l</span>iminar</span>
@@ -51,7 +55,7 @@
             </thead>
             <tbody>
                 @forelse($items as $item)
-                <tr data-id="{{ $item->id }}" data-familia-id="{{ $item->material_familia_id }}" data-tipificacion-id="{{ $item->material_tipificacion_id }}" data-descripcion="{{ e($item->tipificacion->nombre ?? $item->descripcion) }}" data-marca-id="{{ $item->material_marca_id }}" data-modelo-id="{{ $item->material_modelo_id }}" data-stock="{{ $item->stock }}">
+                <tr data-id="{{ $item->id }}" data-familia-id="{{ $item->material_familia_id }}" data-tipificacion-id="{{ $item->material_tipificacion_id }}" data-descripcion="{{ e($item->tipificacion->nombre ?? $item->descripcion) }}" data-marca-id="{{ $item->material_marca_id }}" data-modelo-id="{{ $item->material_modelo_id }}" data-stock="{{ $item->stock }}" data-tiene-series="{{ ($item->series_en_stock_count ?? 0) > 0 ? 'true' : 'false' }}">
                     <td>{{ $item->id }}</td>
                     <td>{{ $item->familia->nombre ?? '—' }}</td>
                     <td>{{ $item->tipificacion->nombre ?? $item->descripcion ?? '—' }}</td>
@@ -64,6 +68,34 @@
                 @endforelse
             </tbody>
         </table>
+    </div>
+</div>
+
+<div id="modalMaterialSeries" class="modal-overlay" aria-hidden="true" style="z-index: 120000;">
+    <div class="modal-sector hm-modal">
+        <div class="modal-sector-header">
+            <h2>Series en stock</h2>
+            <button type="button" class="modal-cerrar" onclick="cerrarModalMaterialSeries()" aria-label="Cerrar">&times;</button>
+        </div>
+        <div class="modal-sector-body">
+            <div class="table-container">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Número de serie</th>
+                            <th>Fecha de compra</th>
+                            <th>Número de factura</th>
+                        </tr>
+                    </thead>
+                    <tbody id="materialSeriesBody">
+                        <tr><td colspan="3" class="td-vacio">Sin series en stock.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="modal-sector-footer">
+                <button type="button" class="btn btn-secundario" onclick="cerrarModalMaterialSeries()">Cerrar</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -132,6 +164,17 @@
                     <div class="form-grupo">
                         <label for="materialStock">Stock</label>
                         <input type="number" id="materialStock" name="stock" required min="0" step="0.0001" autocomplete="off">
+                    </div>
+                    <input type="hidden" id="materialTieneSeries" name="tiene_series" value="0">
+                    <div class="form-grupo" id="materialSeriesGrupo" hidden>
+                        <label for="materialSeries">Series</label>
+                        <textarea
+                            id="materialSeries"
+                            name="series"
+                            rows="4"
+                            maxlength="10000"
+                            autocomplete="off"
+                            placeholder="SERIE1-SERIE2-SERIE3"></textarea>
                     </div>
                 </div>
                 <aside class="hm-stock-panel" id="materialStockPanel" hidden>

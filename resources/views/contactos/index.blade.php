@@ -52,11 +52,11 @@
                     <tbody>
                         @forelse($contactos as $c)
                         <tr data-id="{{ $c->idContacto }}" data-nombre="{{ e($c->nombre) }}" data-telefono="{{ e($c->telefono ?? '') }}" data-mail="{{ e($c->mail ?? '') }}" data-cargo="{{ e($c->cargo ?? '') }}" data-observacion="{{ e($c->observacion ?? '') }}" data-id-proveedor="{{ $c->idProveedor }}">
-                            <td>{{ $c->nombre }}</td>
-                            <td>{{ $c->telefono ?? '—' }}</td>
-                            <td>{{ $c->mail ?? '—' }}</td>
-                            <td>{{ $c->cargo ?? '—' }}</td>
-                            <td>{{ $c->observacion ?? '—' }}</td>
+                            <td data-field="nombre">{{ $c->nombre }}</td>
+                            <td data-field="telefono">{{ $c->telefono ?? '—' }}</td>
+                            <td data-field="mail">{{ $c->mail ?? '—' }}</td>
+                            <td data-field="cargo">{{ $c->cargo ?? '—' }}</td>
+                            <td data-field="observacion">{{ $c->observacion ?? '—' }}</td>
                         </tr>
                         @empty
                         <tr>

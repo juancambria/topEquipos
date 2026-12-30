@@ -10,6 +10,7 @@ class MaterialStockMovimiento extends Model
 
     protected $fillable = [
         'material_id',
+        'envio_id',
         'fecha_movimiento',
         'cantidad',
         'factura_id',
@@ -31,5 +32,10 @@ class MaterialStockMovimiento extends Model
     public function material()
     {
         return $this->belongsTo(Material::class, 'material_id');
+    }
+
+    public function series()
+    {
+        return $this->hasMany(MaterialSerie::class, 'material_stock_movimiento_id');
     }
 }

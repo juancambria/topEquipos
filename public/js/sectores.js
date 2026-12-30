@@ -12,6 +12,7 @@
         var tituloUbicaciones = document.getElementById('tituloUbicacionesSector');
         var bodyUbicaciones = document.getElementById('bodyUbicacionesSector');
         var btnAgregarUbicacion = document.getElementById('btnAgregarUbicacionDesdeSector');
+        var selectAllUbicaciones = document.getElementById('selectAllUbicacionesSector');
 
         var btnEditar = document.getElementById('btnEditarSector');
         var btnEliminar = document.getElementById('btnEliminarSector');
@@ -61,14 +62,19 @@
             submitBtn.classList.remove('disabled');
         }
 
-        function recargarVista() {
-            window.location.reload();
+        function responseError(data, fallback) {
+            var errors = data && data.errors ? data.errors : {};
+            var firstField = Object.keys(errors)[0];
+            return (firstField && Array.isArray(errors[firstField]) ? errors[firstField][0] : null)
+                || (data && data.message)
+                || fallback;
         }
 
         async function guardarSector() {
             sectorSubmitting = true;
             submitBtn.disabled = true;
             submitBtn.textContent = 'Guardar';
+            var estabaEditando = sectorEditMode;
 
             try {
                 var formData = new FormData(form);
@@ -85,16 +91,19 @@
 
                 var data = await response.json();
                 if (!response.ok || !data.success) {
-                    var errorMessage = data?.errors?.nombre?.[0] || data?.message || 'No se pudo guardar el sector';
+                    var errorMessage = responseError(data, 'No se pudo guardar el sector');
                     mostrarToast(errorMessage, 'error');
                     return;
                 }
 
                 mostrarToast(data.message || 'Sector guardado correctamente', 'success');
-                if (!sectorEditMode && data && data.id != null && typeof CrudCommon.setPersistedSelection === 'function') {
-                    CrudCommon.setPersistedSelection('#tablaSectores tbody tr[data-id]', data.id);
-                }
+                upsertSectorRow(data, !estabaEditando);
                 forceCerrarModalSector();
+
+                if (document.querySelector('.pagina-gestion-equipos-sector')) {
+                    window.dispatchEvent(new CustomEvent('gesSectorCreado', { detail: data }));
+                    return;
+                }
 
                 if (overlayUbicaciones && overlayUbicaciones.getAttribute('aria-hidden') === 'false' && currentSector.id) {
                     setTimeout(function() {
@@ -104,12 +113,10 @@
                 }
 
                 var modalSectoresUbicacion = document.getElementById('modalSectores');
-                if (!sectorEditMode && modalSectoresUbicacion && modalSectoresUbicacion.style.display === 'flex') {
+                if (!estabaEditando && modalSectoresUbicacion && modalSectoresUbicacion.style.display === 'flex') {
                     window.dispatchEvent(new CustomEvent('sectorCreado'));
                     return;
                 }
-
-                ejecutarTrasToastVisible(recargarVista);
             } catch (error) {
                 console.error(error);
                 mostrarToast('Error al guardar el sector', 'error');
@@ -164,6 +171,63 @@
         };
 
         inputNombre.addEventListener('input', actualizarEstadoSubmit);
+
+        function upsertSectorRow(data, created) {
+            var tbody = document.querySelector('#tablaSectores tbody');
+            if (!tbody || !data || data.id == null) return;
+
+            var row = Array.from(tbody.querySelectorAll('tr[data-id]'))
+                .find(function(item) { return String(item.dataset.id) === String(data.id); });
+            if (row) {
+                row.dataset.nombre = data.nombre || '';
+                row.querySelector('td:nth-child(2)').textContent = data.nombre || '';
+                ordenarSectorRow(row, false);
+                seleccion.update();
+                return;
+            }
+            if (!created) return;
+
+            var empty = tbody.querySelector('.td-vacio');
+            if (empty) empty.closest('tr').remove();
+
+            row = document.createElement('tr');
+            row.dataset.id = data.id;
+            row.dataset.nombre = data.nombre || '';
+            row.tabIndex = -1;
+            row.innerHTML = '<td></td><td></td>';
+            row.children[0].textContent = data.id;
+            row.children[1].textContent = data.nombre || '';
+            row.addEventListener('click', function() { seleccion.select(row); });
+            row.addEventListener('dblclick', function() {
+                window.abrirModalSector('editar', row.dataset.id, row.dataset.nombre);
+            });
+
+            if (created) ordenarSectorRow(row, true);
+            seleccion.update();
+            seleccion.select(row);
+        }
+
+        function ordenarSectorRow(row, appendDefault) {
+            var tbody = row && row.parentElement;
+            if (!tbody) return;
+            var activeHeader = Array.from(document.querySelectorAll('#tablaSectores th.sortable'))
+                .find(function(header) { return header.querySelector('.sort-icon')?.textContent.trim() !== '↕'; });
+            if (!activeHeader) {
+                if (appendDefault) tbody.appendChild(row);
+                return;
+            }
+
+            var column = activeHeader.dataset.column;
+            var order = activeHeader.dataset.order || 'asc';
+            var before = Array.from(tbody.querySelectorAll('tr[data-id]')).find(function(item) {
+                if (item === row) return false;
+                var comparison = column === 'id'
+                    ? Number(row.dataset.id) - Number(item.dataset.id)
+                    : String(row.dataset.nombre || '').localeCompare(String(item.dataset.nombre || ''), undefined, { sensitivity: 'base' });
+                return order === 'desc' ? comparison > 0 : comparison < 0;
+            });
+            tbody.insertBefore(row, before || null);
+        }
 
         overlay.addEventListener('click', function(event) {
             if (event.target === overlay) {
@@ -246,7 +310,24 @@
                             }
 
                             mostrarToast(data.message || 'Sector eliminado correctamente', 'success');
-                            ejecutarTrasToastVisible(recargarVista);
+                            row.remove();
+                            seleccion.clear();
+                            var tbody = document.querySelector('#tablaSectores tbody');
+                            if (tbody && !tbody.querySelector('tr[data-id]')) {
+                                var emptyRow = document.createElement('tr');
+                                var cell = document.createElement('td');
+                                cell.colSpan = 2;
+                                cell.className = 'td-vacio';
+                                cell.appendChild(document.createTextNode('No hay sectores. '));
+                                var createButton = document.createElement('button');
+                                createButton.type = 'button';
+                                createButton.className = 'btn btn-link';
+                                createButton.textContent = 'Crear el primero';
+                                createButton.addEventListener('click', function() { window.abrirModalSector('crear'); });
+                                cell.appendChild(createButton);
+                                emptyRow.appendChild(cell);
+                                tbody.appendChild(emptyRow);
+                            }
                         } catch (error) {
                             console.error(error);
                             mostrarToast('Error al eliminar el sector', 'error');
@@ -263,7 +344,36 @@
             if (bodyUbicaciones) {
                 bodyUbicaciones.innerHTML = '';
             }
+            if (selectAllUbicaciones) {
+                selectAllUbicaciones.checked = false;
+                selectAllUbicaciones.indeterminate = false;
+            }
         }
+        function actualizarEstadoSeleccionTodoUbicaciones() {
+            if (!selectAllUbicaciones || !bodyUbicaciones) {
+                return;
+            }
+
+            var checkboxes = bodyUbicaciones.querySelectorAll('.ubicacion-checkbox');
+            var total = checkboxes.length;
+            var marcados = bodyUbicaciones.querySelectorAll('.ubicacion-checkbox:checked').length;
+
+            if (total === 0 || marcados === 0) {
+                selectAllUbicaciones.indeterminate = false;
+                selectAllUbicaciones.checked = false;
+                return;
+            }
+
+            if (marcados === total) {
+                selectAllUbicaciones.indeterminate = false;
+                selectAllUbicaciones.checked = true;
+                return;
+            }
+
+            selectAllUbicaciones.indeterminate = true;
+            selectAllUbicaciones.checked = false;
+        }
+
 
         window.cerrarModalUbicacionesSector = function() {
             forceCerrarModalUbicacionesSector();
@@ -292,7 +402,7 @@
                     return false;
                 }
 
-                mostrarToast(data.message || 'Ubicaciones actualizadas', 'success');
+                //mostrarToast(data.message || 'Ubicaciones actualizadas', 'success');
                 return true;
             } catch (error) {
                 console.error(error);
@@ -323,6 +433,7 @@
 
                 if (!ubicaciones.length) {
                     bodyUbicaciones.innerHTML = '<tr><td colspan="2">No hay ubicaciones disponibles.</td></tr>';
+                    actualizarEstadoSeleccionTodoUbicaciones();
                     if (typeof window.__refocusModal === 'function') {
                         window.__refocusModal(overlayUbicaciones);
                     }
@@ -342,13 +453,15 @@
                                 ${ubicacion.asociado ? 'checked' : ''}
                             >
                         </td>
-                        <td>${ubicacion.nombre || ''}</td>
+                        <td>${(ubicacion.codigo || '—')} - ${(ubicacion.nombre || '')}</td>
                     `;
                     bodyUbicaciones.appendChild(tr);
                 });
+                actualizarEstadoSeleccionTodoUbicaciones();
             } catch (error) {
                 console.error(error);
                 bodyUbicaciones.innerHTML = '<tr><td colspan="2">No se pudieron cargar las ubicaciones.</td></tr>';
+                actualizarEstadoSeleccionTodoUbicaciones();
             }
             if (typeof window.__refocusModal === 'function') {
                 window.__refocusModal(overlayUbicaciones);
@@ -383,15 +496,38 @@
             });
         }
 
+        window.addEventListener('ubicacionCreada', function() {
+            if (overlayUbicaciones && overlayUbicaciones.getAttribute('aria-hidden') === 'false' && currentSector.id) {
+                abrirModalUbicacionesSector(currentSector.id, currentSector.nombre);
+            }
+        });
+
         if (bodyUbicaciones) {
             bodyUbicaciones.addEventListener('change', function(event) {
                 if (!event.target.classList.contains('ubicacion-checkbox')) {
                     return;
                 }
+                actualizarEstadoSeleccionTodoUbicaciones();
+                syncUbicaciones();
+            });
+        }
+
+        if (selectAllUbicaciones) {
+            selectAllUbicaciones.addEventListener('change', function() {
+                if (!bodyUbicaciones) {
+                    return;
+                }
+
+                var checkboxes = bodyUbicaciones.querySelectorAll('.ubicacion-checkbox');
+                checkboxes.forEach(function(checkbox) {
+                    checkbox.checked = selectAllUbicaciones.checked;
+                });
+                actualizarEstadoSeleccionTodoUbicaciones();
                 syncUbicaciones();
             });
         }
 
         CrudCommon.initSearchInput();
+        CrudCommon.initSortableHeaders('#tablaSectores th.sortable');
     });
 })();

@@ -200,6 +200,141 @@
             );
         },
     });
+
+    const tablaUbicaciones = document.querySelector('#tablaUbicaciones tbody');
+
+    function setUbicacionRowData(row, ubicacion) {
+        row.dataset.id = ubicacion.id;
+        row.dataset.nombre = ubicacion.nombre || '';
+        row.dataset.codigo = ubicacion.codigo || '';
+        row.dataset.ciudad = ubicacion.ciudad || '';
+        row.dataset.provincia = ubicacion.provincia || '';
+        row.dataset.telefono = ubicacion.telefono || '';
+        row.dataset.direccion = ubicacion.direccion || '';
+        row.dataset.codigoPostal = ubicacion.codigo_postal || '';
+
+        const values = [
+            ubicacion.codigo || '—',
+            ubicacion.nombre || '',
+            ubicacion.ciudad || '—',
+            ubicacion.provincia || '—',
+            ubicacion.telefono || '—'
+        ];
+        Array.from(row.querySelectorAll('td')).forEach(function(cell, index) {
+            if (index < values.length) cell.textContent = values[index];
+        });
+    }
+
+    function bindUbicacionRow(row) {
+        row.addEventListener('click', function(event) {
+            if (event.target.closest('.form-baja')) return;
+            seleccion.select(row);
+        });
+        row.addEventListener('dblclick', function() {
+            abrirModalUbicacion(
+                'editar',
+                row.dataset.id,
+                row.dataset.nombre,
+                row.dataset.codigo,
+                row.dataset.ciudad,
+                row.dataset.provincia,
+                row.dataset.telefono,
+                row.dataset.direccion,
+                row.dataset.codigoPostal
+            );
+        });
+    }
+
+    function crearUbicacionRow(ubicacion) {
+        const row = document.createElement('tr');
+        row.dataset.id = ubicacion.id;
+        const bajaForm = document.createElement('form');
+        bajaForm.className = 'form-baja';
+        bajaForm.method = 'POST';
+        bajaForm.action = '/ubicaciones/' + encodeURIComponent(ubicacion.id) + '/baja';
+        bajaForm.style.display = 'none';
+        const token = document.createElement('input');
+        token.type = 'hidden';
+        token.name = '_token';
+        token.value = CrudCommon.getCsrfToken();
+        bajaForm.appendChild(token);
+        row.appendChild(bajaForm);
+        for (let i = 0; i < 5; i += 1) row.appendChild(document.createElement('td'));
+        setUbicacionRowData(row, ubicacion);
+        bindUbicacionRow(row);
+        return row;
+    }
+
+    function ordenarUbicacionRow(row, appendDefault) {
+        if (!tablaUbicaciones) return;
+        const activeHeader = Array.from(document.querySelectorAll('#tablaUbicaciones th.sortable'))
+            .find(function(header) { return header.querySelector('.sort-icon')?.textContent.trim() !== '↕'; });
+        if (!activeHeader) {
+            if (appendDefault) tablaUbicaciones.appendChild(row);
+            return;
+        }
+
+        const column = activeHeader.dataset.column;
+        const order = activeHeader.dataset.order || 'asc';
+        const value = column === 'codigo' ? row.dataset.codigo : row.dataset.nombre;
+        const rows = Array.from(tablaUbicaciones.querySelectorAll('tr[data-id]')).filter(function(item) { return item !== row; });
+        const before = rows.find(function(item) {
+            const otherValue = column === 'codigo' ? item.dataset.codigo : item.dataset.nombre;
+            const comparison = String(value || '').localeCompare(String(otherValue || ''), undefined, { numeric: true, sensitivity: 'base' });
+            return order === 'desc' ? comparison > 0 : comparison < 0;
+        });
+        if (before) tablaUbicaciones.insertBefore(row, before);
+        else tablaUbicaciones.appendChild(row);
+    }
+
+    function upsertUbicacionRow(ubicacion, created) {
+        if (!tablaUbicaciones || !ubicacion || ubicacion.id == null) return null;
+        let row = Array.from(tablaUbicaciones.querySelectorAll('tr[data-id]'))
+            .find(function(item) { return String(item.dataset.id) === String(ubicacion.id); });
+        if (row) {
+            setUbicacionRowData(row, ubicacion);
+            ordenarUbicacionRow(row, false);
+            seleccion.update();
+            return row;
+        }
+
+        const emptyRow = tablaUbicaciones.querySelector('.td-vacio');
+        if (emptyRow) emptyRow.closest('tr').remove();
+        row = crearUbicacionRow(ubicacion);
+        if (created) ordenarUbicacionRow(row, true);
+        else tablaUbicaciones.appendChild(row);
+        seleccion.update();
+        return row;
+    }
+
+    function responseMessage(data, fallback) {
+        const errors = data && data.errors ? data.errors : {};
+        const firstField = Object.keys(errors)[0];
+        return (firstField && Array.isArray(errors[firstField]) ? errors[firstField][0] : null)
+            || (data && data.message)
+            || fallback;
+    }
+
+    function quitarUbicacionDeTabla(row) {
+        row.remove();
+        if (seleccion.getSelectedRow() === row) seleccion.clear();
+        else seleccion.update();
+        if (tablaUbicaciones && !tablaUbicaciones.querySelector('tr[data-id]')) {
+            const empty = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = 5;
+            cell.className = 'td-vacio';
+            cell.appendChild(document.createTextNode('No hay ubicaciones. '));
+            const createButton = document.createElement('button');
+            createButton.type = 'button';
+            createButton.className = 'btn btn-link';
+            createButton.textContent = 'Crear la primera';
+            createButton.addEventListener('click', function() { abrirModalUbicacion('crear'); });
+            cell.appendChild(createButton);
+            empty.appendChild(cell);
+            tablaUbicaciones.appendChild(empty);
+        }
+    }
     
     if (btnEditar) {
         btnEditar.addEventListener('click', function() {
@@ -235,9 +370,29 @@
             abrirModalConfirmacion(
                 `Eliminar ubicación ${nombre}`,
                 `Estás por eliminar la ubicación "${nombre}". ¿Desea continuar?`,
-                function() {
-                    const form = row.querySelector('.form-baja');
-                    if (form) form.submit();
+                async function() {
+                    btnEliminar.disabled = true;
+                    try {
+                        const response = await fetch('/ubicaciones/' + encodeURIComponent(row.dataset.id) + '/baja', {
+                            method: 'POST',
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'X-CSRF-TOKEN': CrudCommon.getCsrfToken()
+                            }
+                        });
+                        const data = await response.json();
+                        if (!response.ok || !data.success) {
+                            throw new Error(responseMessage(data, 'No se pudo eliminar la ubicación'));
+                        }
+
+                        quitarUbicacionDeTabla(row);
+                        mostrarToast(data.message || 'Ubicación eliminada correctamente', 'success');
+                    } catch (error) {
+                        mostrarToast(error.message || 'Error al eliminar la ubicación', 'error');
+                    } finally {
+                        btnEliminar.disabled = !seleccion.getSelectedRow();
+                    }
                 },
                 false,
                 true
@@ -507,7 +662,7 @@
         abrirModalConfirmacion(
             tituloConfirmacion,
             mensaje,
-            function() {
+            async function() {
                 // 🆕 Z-INDEX BOOST for nested sectores→ubicacion flow
                 setTimeout(() => {
                     const confirmOverlay = document.getElementById('modal-confirmacion-overlay');
@@ -516,64 +671,35 @@
                     }
                 }, 10);
 
-                // Reset dirty after confirm
-                ubicacionIsDirty = false;
-
-                // 🔹 CASO CREAR (AJAX)
-                if (esCrear) {
-
-                    var formData = new FormData(formUbicacion);
-
-                    fetch(formUbicacion.action, {
+                if (submitBtn) submitBtn.disabled = true;
+                try {
+                    const response = await fetch(formUbicacion.action, {
                         method: 'POST',
                         headers: {
                             'X-Requested-With': 'XMLHttpRequest',
                             'Accept': 'application/json',
                             'X-CSRF-TOKEN': CrudCommon.getCsrfToken()
                         },
-                        body: formData
-                    })
-                    .then(function(response) {
-                        return response.text().then(function(text) {
-                            var data = {};
-                            try {
-                                data = text ? JSON.parse(text) : {};
-                            } catch (e) {
-                                data = { message: text || 'Respuesta inválida del servidor' };
-                            }
-                            return { ok: response.ok, data: data };
-                        });
-                    })
-                    .then(function(result) {
-                        if (!result.ok || !result.data.success) {
-                            var errors = result.data.errors || {};
-                            var firstField = Object.keys(errors)[0];
-                            var firstMessage = firstField && Array.isArray(errors[firstField]) ? errors[firstField][0] : null;
-                            throw new Error(firstMessage || result.data.message || 'No se pudo crear la ubicación');
-                        }
-
-                        var msgOk = result.data.message || 'Ubicación creada correctamente';
-                        mostrarToast(msgOk, 'success');
-                        if (result.data.id != null && typeof CrudCommon.setPersistedSelection === 'function') {
-                            CrudCommon.setPersistedSelection('#tablaUbicaciones tbody tr[data-id]', result.data.id);
-                        }
-                        var url = new URL(window.location.href);
-                        url.searchParams.set('abrirSectores', String(result.data.id));
-                        url.searchParams.set('ubicacionNombre', result.data.nombre || '');
-                        ejecutarTrasToastVisible(function() {
-                            window.location.href = url.toString();
-                        });
-                    })
-                    .catch(function(error) {
-                        mostrarToast(error.message || 'Error al crear la ubicación', 'error');
+                        body: new FormData(formUbicacion)
                     });
+                    const data = await response.json();
+                    if (!response.ok || !data.success) {
+                        throw new Error(responseMessage(data, 'No se pudo guardar la ubicación'));
+                    }
 
-                } 
-                // 🔹 CASO EDITAR (submit normal)
-                else {
-                    formUbicacion.submit();
+                    const ubicacion = data.ubicacion || data;
+                    const row = upsertUbicacionRow(ubicacion, esCrear);
+                    if (esCrear && row) seleccion.select(row);
+                    if (esCrear) {
+                        window.dispatchEvent(new CustomEvent('ubicacionCreada', { detail: ubicacion }));
+                    }
+                    forceCerrarModalUbicacion();
+                    mostrarToast(data.message || 'Ubicación guardada correctamente', 'success');
+                } catch (error) {
+                    mostrarToast(error.message || 'Error al guardar la ubicación', 'error');
+                } finally {
+                    if (submitBtn) submitBtn.disabled = false;
                 }
-
             },
             false,
             false
@@ -607,14 +733,31 @@
         formsBaja.forEach(function(form) {
             form.addEventListener('submit', function(e) {
                 e.preventDefault();
-                var ubicacionNombre = form.closest('tr').querySelector('td:nth-child(2)').textContent;
+                var row = form.closest('tr');
+                var ubicacionNombre = row.dataset.nombre || row.querySelector('td:nth-child(2)').textContent;
 
                 abrirModalConfirmacion(
                     'Eliminar ubicación',
                     '¿Estás seguro de eliminar la ubicación "' + ubicacionNombre + '"?',
-                    function() {
-                        mostrarToast('Eliminando la ubicación...', 'warning');
-                        form.submit();
+                    async function() {
+                        try {
+                            const response = await fetch(form.action, {
+                                method: 'POST',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                    'X-CSRF-TOKEN': CrudCommon.getCsrfToken()
+                                }
+                            });
+                            const data = await response.json();
+                            if (!response.ok || !data.success) {
+                                throw new Error(responseMessage(data, 'No se pudo eliminar la ubicación'));
+                            }
+                            quitarUbicacionDeTabla(row);
+                            mostrarToast(data.message || 'Ubicación eliminada correctamente', 'success');
+                        } catch (error) {
+                            mostrarToast(error.message || 'Error al eliminar la ubicación', 'error');
+                        }
                     },
                     false,
                     true

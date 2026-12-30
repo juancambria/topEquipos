@@ -10,7 +10,7 @@ class HistorialController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Historial::with('equipo')->orderBy('created_at', 'desc');
+        $query = Historial::with(['equipo', 'usuario'])->orderBy('created_at', 'desc');
 
         if ($request->filled('buscar')) {
             $buscar = $request->buscar;
@@ -32,7 +32,7 @@ class HistorialController extends Controller
     {
         $equipo = Equipo::findOrFail($equipoId);
         
-        $query = Historial::where('equipo_id', $equipoId)->orderBy('created_at', 'desc');
+        $query = Historial::with('usuario')->where('equipo_id', $equipoId)->orderBy('created_at', 'desc');
 
         if ($request->filled('buscar')) {
             $buscar = $request->buscar;
@@ -51,7 +51,7 @@ class HistorialController extends Controller
     {
         $equipo = Equipo::withTrashed()->findOrFail($equipoId);
         
-        $query = Historial::where('equipo_id', $equipoId)->orderBy('created_at', 'desc');
+        $query = Historial::with('usuario')->where('equipo_id', $equipoId)->orderBy('created_at', 'desc');
 
         if ($request->filled('buscar')) {
             $buscar = $request->buscar;
@@ -66,4 +66,3 @@ class HistorialController extends Controller
         return view('historial.equipo', compact('historial', 'equipo'));
     }
 }
-

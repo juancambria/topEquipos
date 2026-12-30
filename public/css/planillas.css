@@ -1,0 +1,247 @@
+.page-container.pagina-planillas {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: auto;
+    padding: 24px;
+}
+
+body.window-embedded .page-container.pagina-planillas {
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.planillas-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+}
+
+.planillas-header h1 {
+    margin: 0 0 6px;
+    font-size: 1.35rem;
+}
+
+.planillas-intro,
+.planillas-card-heading p {
+    margin: 0;
+    color: #666;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.planillas-card {
+    margin-bottom: 16px;
+    padding: 18px;
+    border: 1px solid #d5d5d5;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+}
+
+.planillas-card-heading {
+    margin-bottom: 16px;
+}
+
+.planillas-card-heading h2 {
+    margin: 0 0 5px;
+    font-size: 1.05rem;
+}
+
+.planillas-form {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.planillas-campo {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.planillas-campo label {
+    color: #333;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.planillas-campo label > span[aria-hidden="true"] {
+    color: #c82333;
+}
+
+.planillas-opcional {
+    color: #666;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.planillas-campo select {
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 10px;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    background: #fff;
+    color: #333;
+    font: inherit;
+    font-size: 13px;
+}
+
+.planillas-campo input[type="text"] {
+    width: 100%;
+    min-height: 36px;
+    padding: 7px 10px;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    background: #fff;
+    color: #333;
+    font: inherit;
+    font-size: 13px;
+}
+
+.qr-status {
+    margin: 0 0 14px;
+    color: #256b3a;
+    font-size: 13px;
+}
+
+.qr-plancha-form {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+.qr-plancha-form label {
+    display: flex;
+    min-width: 90px;
+    flex-direction: column;
+    gap: 5px;
+    color: #333;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.qr-plancha-form input {
+    width: 100%;
+    min-height: 36px;
+    padding: 7px 10px;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    font: inherit;
+    font-family: monospace;
+}
+
+.qr-plancha-form .btn {
+    flex-shrink: 0;
+}
+
+.qr-tabla-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.qr-plancha-tabla {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.qr-plancha-tabla th,
+.qr-plancha-tabla td {
+    padding: 10px;
+    border-bottom: 1px solid #e2e2e2;
+    text-align: left;
+    vertical-align: middle;
+}
+
+.qr-plancha-tabla thead th {
+    color: #444;
+    font-size: 12px;
+}
+
+.qr-plancha-tabla tbody th {
+    white-space: nowrap;
+}
+
+.qr-id {
+    font-family: monospace;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.qr-error {
+    grid-column: 1 / -1;
+    margin: 10px 0 0;
+    color: #b42332;
+    font-size: 13px;
+}
+
+.planillas-campo select:focus {
+    outline: none;
+    border-color: #2f2f2f;
+}
+
+.planillas-campo select:disabled {
+    background: #eee;
+    color: #777;
+    cursor: not-allowed;
+}
+
+.planillas-ayuda {
+    grid-column: 1 / -1;
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: #f8f8f8;
+    color: #555;
+}
+
+.planillas-ayuda p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.planillas-acciones {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+}
+
+.planillas-acciones .btn {
+    min-height: 34px;
+}
+
+@media (max-width: 700px) {
+    .page-container.pagina-planillas {
+        padding: 16px;
+    }
+
+    .planillas-form {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .planillas-acciones .btn {
+        width: 100%;
+    }
+
+    .qr-plancha-tabla {
+        min-width: 610px;
+    }
+
+    .qr-plancha-form {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .qr-plancha-form .btn {
+        width: 100%;
+    }
+}

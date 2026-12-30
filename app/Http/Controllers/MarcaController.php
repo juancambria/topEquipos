@@ -211,7 +211,20 @@ $redirect = $request->input('redirect_to');
         try {
             $marca->delete();
         } catch (\Throwable $e) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No se puede eliminar la marca porque tiene registros asociados.',
+                ], 422);
+            }
             return redirect()->back()->with('error', 'No se puede eliminar la marca porque tiene registros asociados.');
+        }
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Marca eliminada correctamente',
+                'id' => $marca->idMarca,
+            ]);
         }
         return redirect()->back()->with('success', 'Marca eliminada correctamente');
     }

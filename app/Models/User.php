@@ -9,8 +9,32 @@ use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
+    public const SUCURSALES = [
+        '01' => 'SABATTINI',
+        '02' => 'BELGRANO',
+        '05' => 'MERLO',
+        '06' => 'MINA CLAVERO',
+        '08' => 'LABOULAYE SUR',
+        '09' => 'LABOULAYE CENTRO',
+        '10' => 'CARLOTA',
+        '11' => 'HUINCA RENANCÓ',
+        '12' => 'ABASTO',
+        '15' => 'CURA BROCHERO',
+        '18' => 'ROCA',
+        '19' => 'SAN MARTIN',
+        '20' => 'CABRERA',
+        '21' => 'VILLA MARIA',
+        '23' => 'BELL VILLE',
+        '24' => 'MINA CLAVERO II',
+        '25' => 'BANDA NORTE',
+    ];
+
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable;
+
+    protected $attributes = [
+        'nivel' => 1,
+    ];
 
     /**
      * The attributes that are mass assignable.
@@ -21,6 +45,9 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'nivel',
+        'tipo_usuario',
+        'sucursal_codigo',
     ];
 
     /**
@@ -43,6 +70,17 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'nivel' => 'integer',
         ];
+    }
+
+    public function isAdministrator(): bool
+    {
+        return $this->nivel === 3;
+    }
+
+    public function esSucursal(): bool
+    {
+        return $this->tipo_usuario === 'sucursal';
     }
 }

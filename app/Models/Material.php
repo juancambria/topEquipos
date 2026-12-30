@@ -47,6 +47,11 @@ class Material extends Model
         return $this->hasMany(MaterialStockMovimiento::class, 'material_id');
     }
 
+    public function series()
+    {
+        return $this->hasMany(MaterialSerie::class, 'material_id');
+    }
+
     public function scopeActivos($query)
     {
         return $query->where('estado', 'activo');

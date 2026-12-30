@@ -65,6 +65,18 @@
     font-weight: 600;
 }
 
+.proveedor-nombre-con-contacto {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.proveedor-contactos-indicador {
+    flex: 0 0 auto;
+    font-size: 0.95em;
+    line-height: 1;
+}
+
 /* Estilos para el botón deshabilitado con candado */
 #modalProveedorSubmit.disabled-button {
     position: relative;

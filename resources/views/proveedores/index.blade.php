@@ -82,13 +82,20 @@
             <tbody>
 @forelse($proveedores as $p)
                 <tr data-id="{{ $p->idProveedor }}" data-proveedor="{{ e($p->proveedor) }}" data-mail="{{ e($p->mail ?? '') }}" data-telefono="{{ e($p->telefono ?? '') }}" data-provincia="{{ e($p->provincia ?? '') }}" data-ciudad="{{ e($p->ciudad ?? '') }}" data-codigo_postal="{{ e($p->codigo_postal ?? '') }}" data-direccion="{{ e($p->direccion ?? '') }}">
-                    <td>{{ $p->idProveedor }}</td>
+                    <td data-field="id">{{ $p->idProveedor }}</td>
 
-                    <td>{{ $p->proveedor }}</td>
-                    <td>{{ $p->mail ?? '—' }}</td>
-                    <td>{{ $p->telefono ?? '—' }}</td>
-                    <td>{{ $p->ciudad ?? '—' }}</td>
-                    <td>{{ $p->provincia ?? '—' }}</td>
+                    <td>
+                        <span class="proveedor-nombre-con-contacto">
+                            <span data-field="proveedor">{{ $p->proveedor }}</span>
+                            @if(($p->contactos_activos_count ?? 0) > 0)
+                                <span class="proveedor-contactos-indicador" title="Tiene contactos" aria-label="Tiene contactos">👥</span>
+                            @endif
+                        </span>
+                    </td>
+                    <td data-field="mail">{{ $p->mail ?? '—' }}</td>
+                    <td data-field="telefono">{{ $p->telefono ?? '—' }}</td>
+                    <td data-field="ciudad">{{ $p->ciudad ?? '—' }}</td>
+                    <td data-field="provincia">{{ $p->provincia ?? '—' }}</td>
                 </tr>
                 @empty
                 <tr>

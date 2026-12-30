@@ -49,8 +49,7 @@
 
     <!-- Tabla de Facturas -->
     <div class="table-container">
-        @if($facturas->count() > 0)
-            <table class="data-table" id="tablaFacturas">
+        <table class="data-table" id="tablaFacturas">
                 <thead>
                     <tr>
                         <th class="sortable" data-column="idFactura" data-order="{{ request('order', 'desc') }}">
@@ -101,25 +100,25 @@
                             data-numero="{{ e($factura->numero) }}"
                             data-proveedor="{{ e($factura->proveedor->proveedor ?? 'N/A') }}"
                             data-estado="{{ e($factura->estado) }}"
+                            data-fecha="{{ $factura->fecha ? $factura->fecha->format('Y-m-d') : '' }}"
+                            data-total="{{ $factura->total ?? 0 }}"
+                            data-observacion="{{ e($factura->observacion ?? '') }}"
+                            data-id-proveedor="{{ $factura->idProveedor }}"
                             ondblclick="verDetalles({{ $factura->idFactura }})">
-                            <td>{{ $factura->idFactura }}</td>
-                            <td><strong>{{ $factura->numero }}</strong></td>
-                            <td>{{ $factura->fecha ? $factura->fecha->format('d/m/Y') : '-' }}</td>
-                            <td>{{ $factura->proveedor->proveedor ?? 'N/A' }}</td>
+                            <td data-field="id">{{ $factura->idFactura }}</td>
+                            <td data-field="numero"><strong>{{ $factura->numero }}</strong></td>
+                            <td data-field="fecha">{{ $factura->fecha ? $factura->fecha->format('d/m/Y') : '-' }}</td>
+                            <td data-field="proveedor">{{ $factura->proveedor->proveedor ?? 'N/A' }}</td>
 
-                            <td class="text-right"><strong>{{ number_format($factura->total ?? 0, 2, ',', '.') }}</strong></td>
-                            <td>{{ Str::limit($factura->observacion, 30) }}</td>
+                            <td class="text-right" data-field="total"><strong>{{ number_format($factura->total ?? 0, 2, ',', '.') }}</strong></td>
+                            <td data-field="observacion">{{ Str::limit($factura->observacion, 30) }}</td>
                         </tr>
                     @endforeach
+                    @if($facturas->isEmpty())
+                        <tr><td colspan="6" class="td-vacio">No hay facturas registradas. Comienza creando una nueva factura.</td></tr>
+                    @endif
                 </tbody>
             </table>
-        @else
-            <div class="empty-state">
-                <i class="fas fa-file-invoice-dollar"></i>
-                <h3>No hay facturas registradas</h3>
-                <p>Comienza creando una nueva factura</p>
-            </div>
-        @endif
     </div>
 </div>
 

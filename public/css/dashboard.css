@@ -235,6 +235,29 @@ body.window-embedded {
     margin-left: auto;
 }
 
+.dolar-ticker {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 8px;
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.dolar-ticker-title {
+    font-weight: 700;
+    opacity: 0.95;
+}
+
+.dolar-ticker-updated {
+    opacity: 0.9;
+    font-size: 11px;
+}
+
 .main {
     flex: 1;
     display: flex;
@@ -682,6 +705,24 @@ body.has-modal-lock .taskbar {
 .page-container.pagina-tipos,
 .page-container.pagina-marcas {
     min-width: 1000px;
+}
+
+/* Layout base para que el scroll principal viva en grillas */
+.desktop-area > .page-container,
+.window-page-content.page-container,
+.embedded-page > .page-container {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* Scroll interno en contenedores de tabla/grilla */
+.page-container > [class*="tabla-wrap"] {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
 }
 
 table {

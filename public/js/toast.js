@@ -29,6 +29,7 @@
         var container = document.createElement('div');
         container.id = 'toast-container';
         container.className = 'toast-container';
+        container.style.zIndex = '2147483647';
         document.body.appendChild(container);
     }
 
@@ -273,27 +274,30 @@ window.abrirModalConfirmacion = function(titulo, mensaje, callback, requireObser
 
     // Handler del botón confirmar
     document.addEventListener('click', function(e) {
-        if (e.target && e.target.id === 'modal-confirmacion-confirmar') {
-            var confirmarBtn = e.target;
-            if (!callbackConfirmacion || confirmarBtn.disabled) {
-                return;
-            }
-
-            confirmarBtn.disabled = true;
-            var callback = callbackConfirmacion;
-            callbackConfirmacion = null;
-
-            var obsDiv = document.querySelector('.modal-confirmacion-observacion');
-            var requireObs = obsDiv.style.display !== 'none';
-
-            if (requireObs) {
-                var observacion = document.getElementById('modal-confirmacion-observacion').value.trim();
-                callback(observacion);
-            } else {
-                callback();
-            }
-            cerrarModalConfirmacion();
+        var confirmarBtn = e.target && e.target.closest
+            ? e.target.closest('#modal-confirmacion-confirmar')
+            : null;
+        if (!confirmarBtn) {
+            return;
         }
+        if (!callbackConfirmacion || confirmarBtn.disabled) {
+            return;
+        }
+
+        confirmarBtn.disabled = true;
+        var callback = callbackConfirmacion;
+        callbackConfirmacion = null;
+
+        var obsDiv = document.querySelector('.modal-confirmacion-observacion');
+        var requireObs = obsDiv.style.display !== 'none';
+
+        if (requireObs) {
+            var observacion = document.getElementById('modal-confirmacion-observacion').value.trim();
+            callback(observacion);
+        } else {
+            callback();
+        }
+        cerrarModalConfirmacion();
     });
 
     // Inicialización diferida: reduce HTML visible en Elements

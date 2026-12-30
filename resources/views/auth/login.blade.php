@@ -38,8 +38,16 @@
             margin-left: 0;
         }
     </style>
+    @if(request()->attributes->get('mobile_qr', false))
+        <link rel="stylesheet" href="{{ asset('css/mobile-qr.css') }}?v=20261024-3">
+    @endif
 </head>
-<body style="background:#cfcfcf;">
+<body @if(request()->attributes->get('mobile_qr', false)) class="mobile-login" @endif style="background:#cfcfcf;">
+@if(request()->attributes->get('mobile_qr', false))
+<header class="topbar mobile-header">
+    <div class="topbar-brand"><img src="{{ asset('storage/logo/logoTop.png') }}" class="app-logo" alt="Logo de la empresa"></div>
+</header>
+@endif
 <div class="login-container">
     <h2 class="text-center">Iniciar sesión</h2>
 

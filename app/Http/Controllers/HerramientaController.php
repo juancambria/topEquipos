@@ -150,7 +150,7 @@ class HerramientaController extends Controller
         ]);
         $this->validarFamiliaMarca((int) $data['herramienta_familia_id'], null);
         $marca->update($data);
-        return response()->json(['success' => true, 'message' => 'Marca actualizada correctamente']);
+        return response()->json(['success' => true, 'data' => $marca, 'message' => 'Marca actualizada correctamente']);
     }
 
     public function bajaMarca(int $id)
@@ -184,7 +184,7 @@ class HerramientaController extends Controller
         ]);
         $this->validarFamiliaMarca((int) $data['herramienta_familia_id'], (int) $data['herramienta_marca_id']);
         $modelo->update($data);
-        return response()->json(['success' => true, 'message' => 'Modelo actualizado correctamente']);
+        return response()->json(['success' => true, 'data' => $modelo, 'message' => 'Modelo actualizado correctamente']);
     }
 
     public function bajaModelo(int $id)
@@ -205,6 +205,7 @@ class HerramientaController extends Controller
         ]);
         $this->validarCadena((int) $data['herramienta_familia_id'], (int) $data['herramienta_marca_id'], (int) $data['herramienta_modelo_id']);
         $item = Herramienta::create($data);
+        $item->load(['familia', 'marca', 'modelo']);
         return response()->json(['success' => true, 'data' => $item, 'message' => 'Registro creado correctamente']);
     }
 
@@ -220,7 +221,8 @@ class HerramientaController extends Controller
         ]);
         $this->validarCadena((int) $data['herramienta_familia_id'], (int) $data['herramienta_marca_id'], (int) $data['herramienta_modelo_id']);
         $item->update($data);
-        return response()->json(['success' => true, 'message' => 'Registro actualizado correctamente']);
+        $item->refresh()->load(['familia', 'marca', 'modelo']);
+        return response()->json(['success' => true, 'data' => $item, 'message' => 'Registro actualizado correctamente']);
     }
 
     public function bajaItem(int $id)

@@ -47,6 +47,33 @@
     form.dataset.boundBy = 'marcas';
     form.dataset.listenerAttached = 'true';
 
+    function actualizarFilaMarca(id, nombre) {
+        var tbody = document.querySelector('#tablaMarcas tbody');
+        if (!tbody) return null;
+        var row = tbody.querySelector('tr[data-id="' + id + '"]');
+        if (!row) {
+            var empty = tbody.querySelector('.td-vacio');
+            if (empty) empty.closest('tr').remove();
+            row = document.createElement('tr');
+            row.dataset.id = String(id);
+            row.innerHTML = '<td></td><td></td>';
+            row.tabIndex = 0;
+            row.addEventListener('click', function() { seleccion.select(row); });
+            row.addEventListener('dblclick', function() {
+                if (seleccion.getSelectedRow() !== row) seleccion.select(row);
+                abrirModalMarca('editar', row.dataset.id, row.dataset.marca);
+            });
+            tbody.appendChild(row);
+        }
+        row.dataset.marca = nombre || '';
+        row.cells[0].textContent = String(id);
+        row.cells[1].textContent = nombre || '';
+        var search = document.getElementById('searchInput');
+        if (search) row.style.display = !search.value || row.textContent.toLocaleLowerCase().indexOf(search.value.trim().toLocaleLowerCase()) >= 0 ? '' : 'none';
+        if (seleccion.getSelectedRow() !== row) seleccion.select(row);
+        return row;
+    }
+
     form.addEventListener('submit', function(e) {
         e.preventDefault();
         e.stopPropagation();
@@ -106,9 +133,7 @@
 
                     mostrarToast('Marca guardada correctamente', 'success');
                     if (esCrear) marcaCreada = true;
-                    if (data.id != null && typeof CrudCommon.setPersistedSelection === 'function') {
-                        CrudCommon.setPersistedSelection('#tablaMarcas tbody tr[data-id]', data.id);
-                    }
+                    if (data.id != null) actualizarFilaMarca(data.id, data.nombre);
                     forceCerrarModalMarca();
                     if (data.id) {
                         setTimeout(() => abrirModalTiposMarca(data.id, data.nombre), 300);
@@ -353,8 +378,22 @@
                 onConfirm: function(row) {
                     var idNum = parseInt(row.dataset.id, 10);
                     mostrarToast('Eliminando la marca...', 'warning');
-                    formEliminarMarca.action = '/marcas/' + idNum + '/baja';
-                    formEliminarMarca.submit();
+                    fetch('/marcas/' + idNum + '/baja', {
+                        method: 'POST',
+                        headers: CrudCommon.jsonHeaders({ 'X-Requested-With': 'XMLHttpRequest' }),
+                        body: new FormData(formEliminarMarca)
+                    }).then(function(response) {
+                        return response.json().then(function(data) {
+                            if (!response.ok || !data.success) throw new Error(data.message || 'No se pudo eliminar la marca');
+                            row.remove();
+                            seleccion.clear();
+                            var tbody = document.querySelector('#tablaMarcas tbody');
+                            if (tbody && !tbody.querySelector('tr[data-id]')) {
+                                tbody.innerHTML = '<tr><td colspan="2" class="td-vacio">No hay marcas. <button type="button" class="btn btn-link" onclick="abrirModalMarca(&quot;crear&quot;)">Crear la primera</button></td></tr>';
+                            }
+                            mostrarToast(data.message || 'Marca eliminada correctamente', 'success');
+                        });
+                    }).catch(function(error) { mostrarToast(error.message || 'No se pudo eliminar la marca', 'error'); });
                 },
             });
         });

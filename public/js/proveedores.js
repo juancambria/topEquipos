@@ -183,6 +183,47 @@
         },
     });
 
+    function actualizarFilaProveedor(data, crear) {
+        var tbody = document.querySelector('#tablaProveedores tbody');
+        if (!tbody) return null;
+        var row = Array.from(tbody.querySelectorAll('tr[data-id]')).find(function(candidate) {
+            return String(candidate.dataset.id) === String(data.idProveedor);
+        });
+        if (!row && crear) {
+            tbody.querySelector('.td-vacio')?.closest('tr')?.remove();
+            row = document.createElement('tr');
+            row.innerHTML = '<td data-field="id"></td><td><span class="proveedor-nombre-con-contacto"><span data-field="proveedor"></span></span></td><td data-field="mail"></td><td data-field="telefono"></td><td data-field="ciudad"></td><td data-field="provincia"></td>';
+            row.addEventListener('click', function() { seleccion.select(row); });
+            row.addEventListener('dblclick', function() {
+                abrirModalProveedor('editar', row.dataset.id, row.dataset.proveedor, row.dataset.mail, row.dataset.telefono, row.dataset.provincia, row.dataset.ciudad, row.dataset.codigo_postal, row.dataset.direccion);
+            });
+            tbody.appendChild(row);
+        }
+        if (!row) return null;
+
+        row.dataset.id = data.idProveedor;
+        row.dataset.proveedor = data.proveedor || '';
+        row.dataset.mail = data.mail || '';
+        row.dataset.telefono = data.telefono || '';
+        row.dataset.provincia = data.provincia || '';
+        row.dataset.ciudad = data.ciudad || '';
+        row.dataset.codigo_postal = data.codigo_postal || '';
+        row.dataset.direccion = data.direccion || '';
+        var fields = {
+            id: data.idProveedor,
+            proveedor: data.proveedor,
+            mail: data.mail || '—',
+            telefono: data.telefono || '—',
+            ciudad: data.ciudad || '—',
+            provincia: data.provincia || '—',
+        };
+        Object.keys(fields).forEach(function(field) {
+            var cell = row.querySelector('[data-field="' + field + '"]');
+            if (cell) cell.textContent = fields[field];
+        });
+        return row;
+    }
+
     if (btnEditar) {
         btnEditar.addEventListener('click', function() {
             var row = seleccion.getSelectedRow();
@@ -226,12 +267,28 @@
                     'Eliminar proveedor',
                     '¿Estás por eliminar el proveedor "' + row.dataset.proveedor + '"? ¿Desea continuar?',
                     function() {
-                    let form = document.createElement('form');
-                    form.method = 'POST';
-                    form.action = '/proveedores/' + row.dataset.id + '/baja';
-                    form.innerHTML = '<input type="hidden" name="_token" value="' + CrudCommon.getCsrfToken() + '"><input type="hidden" name="_method" value="DELETE">';
-                    document.body.appendChild(form);
-                    form.submit();
+                    fetch('/proveedores/' + row.dataset.id + '/baja', {
+                        method: 'DELETE',
+                        headers: CrudCommon.jsonHeaders({ 'X-Requested-With': 'XMLHttpRequest' }),
+                    })
+                    .then(async function(response) {
+                        var data = await response.json();
+                        if (!response.ok || !data.success) {
+                            throw new Error(data.message || 'No se pudo eliminar el proveedor');
+                        }
+                        row.remove();
+                        seleccion.clear();
+                        var tbody = document.querySelector('#tablaProveedores tbody');
+                        if (tbody && !tbody.querySelector('tr[data-id]')) {
+                            var emptyRow = document.createElement('tr');
+                            emptyRow.innerHTML = '<td colspan="6" class="td-vacio">No hay proveedores. <button type="button" class="btn btn-link" onclick="abrirModalProveedor(\'crear\')">Crear el primero</button></td>';
+                            tbody.appendChild(emptyRow);
+                        }
+                        mostrarToast(data.message, 'success');
+                    })
+                    .catch(function(error) {
+                        mostrarToast(error.message || 'Error al eliminar proveedor', 'error');
+                    });
                     },
                     false,
                     true
@@ -289,21 +346,23 @@
                 })
                 .then(response => response.json())
                 .then(data => {
-                    if (data.success) {
-                        mostrarToast(data.message, 'success');
-                        if (esCrear && data.id != null && typeof CrudCommon.setPersistedSelection === 'function') {
-                            CrudCommon.setPersistedSelection('#tablaProveedores tbody tr[data-id]', data.id);
+                    if (data.success && data.proveedor) {
+                        var row = actualizarFilaProveedor(data.proveedor, esCrear);
+                        if (!row) throw new Error('No se pudo actualizar la fila del proveedor.');
+                        if (seleccion.getSelectedRow() !== row) {
+                            seleccion.clear();
+                            seleccion.select(row);
+                        } else {
+                            seleccion.update();
                         }
+                        mostrarToast(data.message, 'success');
                         forceCerrarModalProveedor();
-                        ejecutarTrasToastVisible(function() {
-                            location.reload();
-                        });
                     } else {
                         mostrarToast('Error: ' + (data.message || 'Error desconocido'), 'error');
                     }
                 })
                 .catch(error => {
-                    mostrarToast('Error de conexión', 'error');
+                    mostrarToast('Error: ' + (error.message || 'Error de conexión'), 'error');
                 })
                 .finally(() => {
                     submitBtn.disabled = false;

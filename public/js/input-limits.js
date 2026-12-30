@@ -23,19 +23,19 @@
         el.id === 'ubicacionTelefono' || el.id === 'ubicacionTelefonoPagina',
       max: 30,
     },
-    { match: (el) => el.name === 'marca', max: 15 },
-    { match: (el) => el.name === 'nombreTipo', max: 20 },
-    { match: (el) => el.name === 'modelo', max: 20 },
-    { match: (el) => el.name === 'proveedor', max: 30 },
-    { match: (el) => el.name === 'mail', max: 28 },
+    { match: (el) => el.name === 'marca', max: 40 },
+    { match: (el) => el.name === 'nombreTipo', max: 40},
+    { match: (el) => el.name === 'modelo', max: 40 },
+    { match: (el) => el.name === 'proveedor', max: 40 },
+    { match: (el) => el.name === 'mail', max: 40 },
     { match: (el) => el.name === 'direccion', max: 40 },
     { match: (el) => el.name === 'ciudad', max: 40 },
     { match: (el) => el.name === 'provincia', max: 40 },
     { match: (el) => el.name === 'codigo_postal', max: 20 },
     { match: (el) => el.name === 'nombre', max: 40 },
-    { match: (el) => el.name === 'cargo', max: 18 },
-    { match: (el) => el.name === 'serie', max: 25 },
-    { match: (el) => el.name === 'numero', max: 20 },
+    { match: (el) => el.name === 'cargo', max: 40 },
+    { match: (el) => el.name === 'serie', max: 40 },
+    { match: (el) => el.name === 'numero', max: 40 },
     { match: (el) => el.name === 'obra' || /\[obra\]$/.test(el.name || ''), max: 15 },
     { match: (el) => el.name === 'observacion', max: 250 },
     { match: (el) => el.name === 'descripcion_contenido', max: 250 },
@@ -51,7 +51,7 @@
   ];
 
   const priceRules = [
-    { match: (el) => el.name === 'precio' || el.id === 'equipoFacturaPrecio', maxLength: 13 },
+    { match: (el) => el.name === 'precio' || el.id === 'equipoFacturaPrecio', maxLength: 16 },
   ];
 
   function setMaxLength(el, max) {
@@ -81,6 +81,7 @@
   }
 
   function applyPriceRules(el) {
+    if (el.dataset.moneyInput === 'true') return;
     const rule = priceRules.find(({ match }) => match(el));
     if (!rule) return;
 
@@ -93,6 +94,7 @@
 
   function applyElementRules(el) {
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+    if (el.dataset.noMaxlength === 'true') return;
 
     applyTextRules(el);
     applyDigitRules(el);
@@ -101,6 +103,7 @@
 
   function sanitizeElementValue(el) {
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+    if (el.dataset.noMaxlength === 'true') return;
 
     if (el.name === 'telefono') {
       const cap = el.maxLength > 0 ? el.maxLength : 30;
@@ -116,7 +119,7 @@
 
     // Sanitize price fields
     const isPriceField = priceRules.some(({ match }) => match(el));
-    if (isPriceField) {
+    if (isPriceField && el.dataset.moneyInput !== 'true') {
       let cleaned = (el.value || '').replace(/[^0-9.]/g, '');
       const parts = cleaned.split('.');
       if (parts.length > 2) {
@@ -139,6 +142,7 @@
 
   function applyDefaultRules(el) {
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+    if (el.dataset.noMaxlength === 'true') return;
 
     if (el instanceof HTMLTextAreaElement) {
       if (!el.maxLength || el.maxLength === -1) el.maxLength = 1000;

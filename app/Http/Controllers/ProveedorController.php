@@ -9,7 +9,10 @@ class ProveedorController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Proveedor::activos();
+        $query = Proveedor::activos()
+            ->withCount(['contactos as contactos_activos_count' => function ($q) {
+                $q->where('estado', 'activo');
+            }]);
 
         if ($request->filled('search')) {
             $query->where(function($q) use ($request) {
@@ -41,7 +44,10 @@ class ProveedorController extends Controller
 
     public function inactivos(Request $request)
     {
-$query = Proveedor::where('estado', 'baja');
+        $query = Proveedor::where('estado', 'baja')
+            ->withCount(['contactos as contactos_activos_count' => function ($q) {
+                $q->where('estado', 'activo');
+            }]);
 
         if ($request->filled('search')) {
             $query->where(function($q) use ($request) {
@@ -98,7 +104,11 @@ $query = Proveedor::where('estado', 'baja');
             return response()->json([
                 'success' => true,
                 'id' => $proveedor->idProveedor,
-                'message' => 'Proveedor creado correctamente'
+                'message' => 'Proveedor creado correctamente',
+                'proveedor' => $proveedor->only([
+                    'idProveedor', 'proveedor', 'mail', 'telefono', 'provincia',
+                    'ciudad', 'codigo_postal', 'direccion',
+                ]),
             ]);
         }
 
@@ -135,7 +145,11 @@ $query = Proveedor::where('estado', 'baja');
             return response()->json([
                 'success' => true,
                 'id' => $proveedor->idProveedor,
-                'message' => 'Proveedor actualizado correctamente'
+                'message' => 'Proveedor actualizado correctamente',
+                'proveedor' => $proveedor->only([
+                    'idProveedor', 'proveedor', 'mail', 'telefono', 'provincia',
+                    'ciudad', 'codigo_postal', 'direccion',
+                ]),
             ]);
         }
 
@@ -154,14 +168,32 @@ $query = Proveedor::where('estado', 'baja');
         
         // Chequeo final de equipos
         if (\App\Models\Equipo::where('idProveedor', $id)->exists()) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No se puede eliminar. Primero elimine los equipos vinculados a este proveedor.',
+                ], 409);
+            }
             return redirect()->back()->with('error', 'No se puede eliminar el proveedor porque tiene equipos vinculados.');
         }
         
         try {
             $proveedor->delete();
         } catch (\Throwable $e) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No se puede eliminar el proveedor: ' . $e->getMessage(),
+                ], 409);
+            }
             return redirect()->back()
                 ->with('error', 'No se puede eliminar el proveedor: ' . $e->getMessage());
+        }
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Proveedor eliminado correctamente',
+            ]);
         }
         return redirect()->back()->with('success', 'Proveedor eliminado correctamente');
     }

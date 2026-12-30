@@ -1,0 +1,268 @@
+MANUAL DE USUARIO Y DATOS DE ACCESO
+Sistema Top Equipos
+
+Documento operativo para usuarios y para la persona que integre el sistema
+detras de un proxy inverso. La configuracion final de red, proxy y publicacion
+debe validarse en el servidor donde se instale.
+
+======================================================================
+1. DIRECCIONES DE ACCESO
+======================================================================
+
+Aplicacion web (direccion actualmente documentada):
+  https://192.168.19.207
+
+Inicio de sesion:
+  https://192.168.19.207/login
+
+Al ingresar a la raiz (/) el sistema redirige al inicio de sesion si no hay
+una sesion abierta; con una sesion activa, redirige al sistema.
+
+Inicio / panel:
+  https://192.168.19.207/dashboard
+
+Interfaz movil para vinculacion QR:
+  https://192.168.19.207/movil
+  https://192.168.19.207/movil/vinculacion-qr
+
+Vinculacion QR desde la interfaz de escritorio:
+  https://192.168.19.207/equipos/vinculacion-qr
+
+Vista publica de equipo mediante identificador QR:
+  https://192.168.19.207/equipo/{id}
+  Sustituir {id} por el identificador numerico del equipo.
+
+Comprobacion de disponibilidad de la aplicacion:
+  https://192.168.19.207/up
+  Una respuesta satisfactoria indica que el proceso web responde; no valida
+  por si sola el inicio de sesion ni todas las dependencias.
+
+Administracion de base de datos (phpMyAdmin; acceso interno):
+  http://192.168.19.207/phpmyadmin/index.php?route=/database/sql&db=top_equipos_https
+
+La direccion IP anterior y el acceso HTTP a phpMyAdmin corresponden a la
+informacion de despliegue recibida. Confirmar con el administrador de red si
+siguen vigentes. No publicar phpMyAdmin en Internet ni hacerlo accesible desde
+la aplicacion o desde el proxy publico.
+
+======================================================================
+2. INICIO DE SESION Y AUTENTICACION
+======================================================================
+
+Cada persona ingresa en /login con su correo electronico y contrasena de
+usuario del sistema. No hay registro publico de usuarios. Las cuentas las
+crea y administra un usuario de nivel 3.
+
+La cuenta de la aplicacion es independiente de la cuenta de phpMyAdmin/MySQL.
+No usar las credenciales de la base de datos para iniciar sesion en Top
+Equipos, ni las de un usuario de la aplicacion para conectarse a MySQL.
+
+Al iniciar sesion correctamente:
+- Se crea una sesion autenticada del navegador.
+- El nivel 1 se dirige a Equipos/envios.
+- Los demas niveles se dirigen al panel o a la pagina solicitada.
+- La opcion "Recordarme", si se selecciona en la pantalla, mantiene la sesion
+  segun la configuracion del sitio.
+
+Para salir, utilizar "Cerrar sesion" dentro del sistema. El cierre invalida
+la sesion actual. Si se comparte una computadora, cerrar la sesion al terminar
+y no guardar la contrasena en el navegador.
+
+Las operaciones que modifican datos requieren una sesion valida y proteccion
+CSRF del navegador. Si una pagina queda abierta mucho tiempo y una accion
+devuelve error de sesion/token, volver a iniciar sesion y repetir la operacion
+solo despues de comprobar si el primer intento se registro.
+
+No se identifica un flujo publico de recuperacion de contrasena. Solicitar el
+restablecimiento al administrador del sistema.
+
+======================================================================
+3. TIPOS Y NIVELES DE USUARIO
+======================================================================
+
+Los niveles corresponden a permisos de servidor; que una opcion no aparezca
+en pantalla no sustituye la autorizacion. La cuenta tipo Sucursal tiene
+restricciones adicionales, aunque su nivel sea 1.
+
+NIVEL 1 - OPERACION / ENVIOS (persona)
+- Acceso a consulta de equipos y funciones de envios/remitos.
+- Puede registrar y consultar movimientos de envio, ver remitos y
+  reimprimirlos.
+- Puede confirmar la recepcion de envios.
+- Puede trabajar con pedidos de sucursal segun el flujo operativo; las
+  cuentas Persona nivel 1 pueden resolver pedidos y despachar cantidades
+  aprobadas.
+- No tiene acceso general de administracion ni a las demas secciones.
+
+NIVEL 1 - CUENTA DE SUCURSAL
+- Cuenta asociada a una sucursal seleccionada de la lista del sistema.
+- Consulta equipos activos de su propia sucursal; no consulta el inventario
+  general.
+- Puede crear pedidos de articulos, consultar sus pedidos, confirmar la
+  recepcion de remitos dirigidos a su sucursal y reimprimir remitos propios.
+- No genera remitos de salida hacia el Centro ni resuelve la bandeja de
+  pedidos del Centro.
+- El servidor fuerza nivel 1 para las cuentas de tipo Sucursal.
+
+NIVEL 2 - CONSULTA
+- Acceso de solo lectura a datos y secciones disponibles de General,
+  Lugares, Operaciones, Proveedores y Contactos.
+- Puede consultar equipos, movimientos/historial, herramientas, materiales,
+  incidencias y partes de trabajo, entre otras pantallas habilitadas.
+- No puede acceder a Facturas ni realizar operaciones de escritura comunes.
+- Excepcion operativa: una cuenta Persona nivel 2 puede confirmar la
+  recepcion de remitos.
+- Puede consultar pedidos/envios habilitados, sin las acciones de resolucion
+  y despacho reservadas a nivel 1 Persona o nivel 3.
+
+NIVEL 3 - ADMINISTRADOR
+- Acceso completo a las secciones y acciones del sistema.
+- Puede administrar usuarios y permisos, asi como generar/imprimir planillas.
+- Debe asignarse solo a personal autorizado.
+
+ADMINISTRACION DE USUARIOS
+- La pantalla de usuarios esta en /usuarios y requiere nivel 3.
+- Se pueden crear cuentas Persona o Sucursal, editar datos, cambiar nivel y
+  restablecer la contrasena.
+- Las contrasenas nuevas deben tener al menos 12 caracteres y confirmarse.
+- Una sucursal debe tener un codigo de sucursal valido y queda en nivel 1.
+- El administrador conectado no puede quitarse a si mismo el nivel 3.
+- No asumir que existe una cuenta inicial conocida: solicitar al responsable
+  la cuenta individual asignada para cada usuario.
+
+======================================================================
+4. SECCIONES PRINCIPALES
+======================================================================
+
+Las pantallas visibles dependen del nivel y tipo de cuenta:
+
+- Equipos: consulta, gestion y detalle de equipos; los permisos de alta,
+  modificacion o baja dependen del nivel.
+- Envios y remitos: registrar movimientos, consultar pendientes, ver y
+  reimprimir remitos y confirmar recepciones.
+- Pedidos de sucursal: crear y seguir pedidos; el Centro puede resolverlos y
+  despachar cantidades aprobadas segun el nivel.
+- General y catalogos: marcas, tipos, atributos, modelos, proveedores y
+  contactos.
+- Lugares: ubicaciones, sectores, puestos y asignacion de equipos por sector.
+- Herramientas y materiales: consulta y administracion segun permisos.
+- Operaciones: historial, incidencias y partes de trabajo.
+- Facturas: acceso restringido a los niveles autorizados; no disponible para
+  nivel 2.
+- Vinculacion QR: escanear con la camara o ingresar manualmente el codigo y
+  confirmar expresamente la vinculacion.
+- Usuarios y planillas: administracion restringida a nivel 3.
+
+FLUJO DE PEDIDOS Y ENVIOS
+- La sucursal crea un pedido con tipo/descripcion, uso y cantidad.
+- El Centro puede aprobar cantidades completas o parciales, o rechazarlo.
+- Las cantidades aprobadas pueden enviarse en uno o mas remitos.
+- La sucursal confirma la recepcion de cada remito.
+- El pedido se considera recibido cuando se despacharon las cantidades
+  aprobadas y se confirmaron todos sus remitos.
+- Para equipos identificados, la ubicacion se actualiza al confirmar la
+  recepcion cuando el flujo requiere confirmacion.
+- El stock de materiales es global; el flujo de salida lo considera stock del
+  Centro. Los pedidos de texto libre no modifican cantidades de stock.
+- Si falla la impresion, comprobar el remito en el sistema antes de volver a
+  imprimir. Un error de impresion no debe interpretarse como cancelacion del
+  envio.
+
+FLUJO QR
+- En celular, abrir /movil y entrar a "Vinculacion QR".
+- Permitir el acceso a la camara o introducir manualmente el codigo.
+- Revisar el equipo encontrado y confirmar explicitamente la vinculacion.
+- La camara requiere HTTPS o localhost. Si no se concede el permiso, usar el
+  ingreso manual.
+- La vista publica /equipo/{id} es para consulta del QR y no equivale a una
+  sesion de usuario; las funciones de gestion siguen protegidas.
+
+======================================================================
+5. INFORMACION DE BASE DE DATOS
+======================================================================
+
+Base indicada:
+  top_equipos_https
+
+Direccion de phpMyAdmin indicada:
+  http://192.168.19.207/phpmyadmin/index.php?route=/database/sql&db=top_equipos_https
+
+Usuario de base de datos informado:
+  topequipos_https
+
+CONTRASENA:
+  d1463d1b2f8c65706113cbc3bf0f1835fd0d0f07782725d0
+
+La URL de phpMyAdmin es una interfaz administrativa de MySQL, no la URL de la
+aplicacion. Limitarla a la red interna o VPN, restringir el acceso por
+firewall y utilizar HTTPS cuando se administre. No dar acceso de escritura
+directo a la base a usuarios finales.
+
+La aplicacion Laravel obtiene la conexion mediante variables de entorno del
+servidor (.env), en particular DB_CONNECTION, DB_HOST, DB_PORT, DB_DATABASE,
+DB_USERNAME y DB_PASSWORD. El enlace de phpMyAdmin no demuestra por si solo
+que la aplicacion este conectada a esa misma base. La persona responsable del
+servidor debe confirmar esa conexion en el entorno de ejecucion, sin publicar
+el archivo .env ni sus valores secretos.
+
+Para el entorno de produccion, comprobar que:
+- El driver de la aplicacion sea MySQL/MariaDB segun el servidor real.
+- El nombre de base sea top_equipos_https y coincida con el despliegue.
+- La aplicacion tenga conectividad al host y puerto de base de datos desde el
+  servidor backend.
+- La cuenta de aplicacion tenga solo los permisos necesarios sobre esa base.
+- Los cambios de esquema se apliquen mediante el proceso aprobado de
+  migraciones y con respaldo previo; no editar tablas manualmente sin
+  coordinacion con el responsable tecnico.
+- Existan respaldos y se haya probado su restauracion.
+
+======================================================================
+6. NOTAS PARA INTEGRACION EN OTRO SISTEMA / PROXY INVERSO
+======================================================================
+
+La aplicacion define sus rutas desde la raiz del sitio: /login, /dashboard,
+/equipos, /envios, etc. No se debe asumir que funcionara sin ajustes bajo una
+subruta como https://portal/otra-aplicacion/top-equipos. La integracion mas
+simple es publicarla en un subdominio propio o en la raiz de un host dedicado.
+Si se necesita una subruta, el integrador debe validar y adaptar el prefijo,
+las URLs generadas, cookies, redirecciones, recursos CSS/JS, almacenamiento y
+el enrutamiento del servidor antes de habilitar usuarios.
+
+Requisitos a coordinar con el responsable del proxy:
+- Publicar solo la aplicacion web; no exponer phpMyAdmin ni puertos de MySQL.
+- Terminar TLS en un host HTTPS y usar un certificado valido para el nombre
+  publicado. Si se conserva la IP, revisar la confianza del certificado en
+  los equipos de usuarios y celulares.
+- Enviar al backend el host original y el protocolo original mediante las
+  cabeceras estandarizadas X-Forwarded-Host, X-Forwarded-Proto y, cuando
+  aplique, X-Forwarded-For. Laravel debe confiar unicamente en los proxies
+  conocidos/autorizados; no aceptar cabeceras de proxy falsificadas desde
+  clientes arbitrarios.
+- Evitar que el backend genere enlaces http cuando la pagina publica es
+  https. Configurar APP_URL con la URL publica canonica y validar
+  redirecciones, enlaces, recursos estaticos y descargas.
+- Mantener cookies de sesion seguras para HTTPS, permitir cookies y sesiones
+  del host publicado, y no eliminar las cabeceras/cookies necesarias para
+  autenticacion y proteccion CSRF.
+- Permitir los metodos GET, POST, PUT y DELETE que usa la aplicacion y no
+  eliminar el cuerpo de formularios ni cabeceras necesarias. Las solicitudes
+  de escritura deben conservar la validacion CSRF; no desactivarla en el
+  proxy.
+- Permitir el acceso desde el navegador a la camara en la interfaz QR bajo
+  HTTPS. La camara no funcionara en una pagina HTTP insegura.
+- Si se habilita impresion automatica de remitos, el servidor de aplicacion
+  requiere conectividad de red con la impresora Lexmark configurada. La
+  impresion se realiza desde el backend por TCP, normalmente al puerto 9100.
+
+La aplicacion debe ejecutarse en produccion con depuracion desactivada
+(APP_DEBUG=false), una clave de aplicacion estable (APP_KEY) y secretos fuera
+del repositorio. No generar una nueva APP_KEY sobre una instalacion existente
+sin evaluacion: puede invalidar sesiones y datos cifrados. No reutilizar
+configuraciones de desarrollo.
+
+Despues de cualquier cambio en URLs, proxy, cookies o variables de entorno,
+validar al menos: carga de login, inicio/cierre de sesion, permisos por nivel,
+envio de formularios, redirecciones, recursos estaticos, CSRF, QR/camara,
+descargas de remitos y endpoint /up.
+
+Fin del documento.

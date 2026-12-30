@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class Equipo extends Model
 {
     protected $table = 'equipos';
 
     protected $fillable = [
+        'id',
+        'qr_tamano',
         'idTipo',
         'idMarca',
         'idModelo',
@@ -22,16 +26,91 @@ class Equipo extends Model
         'informa_al_seguro',
         'ubicacion_id',
         'sector_id',
+        'puesto_id',
         'estado',
     ];
 
     protected $casts = [
         'informa_al_seguro' => 'boolean',
+        'qr_vinculado' => 'boolean',
     ];
 
     protected $attributes = [
         'estado' => 'activo',
     ];
+
+    public function getImagenUrlAttribute(): ?string
+    {
+        $imagen = trim((string) $this->imagen);
+        if ($imagen === '') {
+            return null;
+        }
+
+        if (preg_match('#^https?://#i', $imagen)) {
+            return $imagen;
+        }
+
+        $ruta = ltrim(str_replace('\\', '/', $imagen), '/');
+        foreach (['storage/app/public/', 'public/storage/', 'storage/'] as $prefijo) {
+            if (str_starts_with($ruta, $prefijo)) {
+                $ruta = substr($ruta, strlen($prefijo));
+            }
+        }
+
+        $discoPublico = Storage::disk('public');
+        if (! $discoPublico->exists($ruta)) {
+            $candidatos = [''];
+            foreach (explode('/', $ruta) as $segmento) {
+                if ($segmento === '' || $segmento === '.' || $segmento === '..') {
+                    return null;
+                }
+
+                $siguientes = [];
+                foreach ($candidatos as $directorio) {
+                    $elementos = array_merge(
+                        $discoPublico->directories($directorio),
+                        $discoPublico->files($directorio),
+                    );
+                    foreach ($elementos as $elemento) {
+                        if (strcasecmp(basename($elemento), $segmento) === 0) {
+                            $siguientes[] = $elemento;
+                        }
+                    }
+                }
+
+                if ($siguientes === []) {
+                    return null;
+                }
+
+                $candidatos = $siguientes;
+            }
+
+            $rutaReal = null;
+            foreach ($candidatos as $candidato) {
+                if ($discoPublico->exists($candidato)) {
+                    $rutaReal = $candidato;
+                    break;
+                }
+            }
+
+            if ($rutaReal === null) {
+                return null;
+            }
+
+            $ruta = $rutaReal;
+        }
+
+        if (! $discoPublico->exists($ruta)) {
+            return null;
+        }
+
+        $rutaCodificada = implode('/', array_map(
+            static fn (string $segmento): string => rawurlencode($segmento),
+            explode('/', $ruta),
+        ));
+
+        return '/storage/' . $rutaCodificada;
+    }
 
     public function marca()
     {
@@ -63,6 +142,11 @@ class Equipo extends Model
         return $this->belongsTo(Sector::class, 'sector_id', 'id');
     }
 
+    public function puesto()
+    {
+        return $this->belongsTo(Puesto::class, 'puesto_id', 'id');
+    }
+
     public function historial()
     {
         return $this->hasMany(Historial::class, 'equipo_id', 'id');
@@ -76,6 +160,17 @@ class Equipo extends Model
     public function scopeActivos($query)
     {
         return $query->where('estado', 'activo');
+    }
+
+    public function scopeVisiblesPara(Builder $query, User $user): Builder
+    {
+        if ($user->esSucursal()) {
+            $query->whereHas('ubicacion', function (Builder $ubicaciones) use ($user) {
+                $ubicaciones->where('codigo', $user->sucursal_codigo);
+            });
+        }
+
+        return $query;
     }
 
     public static function crear(array $data): self

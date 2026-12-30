@@ -20,6 +20,8 @@ class Factura extends Model
         'porcentajeDto',
         'importeDto',
         'total',
+        'cotizacionDolar',
+        'totalUsd',
         'observacion',
         'idPresupuesto',
         'idOrdenDeCompra',
@@ -55,6 +57,8 @@ class Factura extends Model
         'porcentajeDto' => 'decimal:4',
         'importeDto' => 'decimal:4',
         'total' => 'decimal:4',
+        'cotizacionDolar' => 'decimal:6',
+        'totalUsd' => 'decimal:4',
     ];
 
     // Relaciones

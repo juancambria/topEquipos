@@ -4,6 +4,7 @@
     document.addEventListener('DOMContentLoaded', function () {
         var tablaUbicaciones = document.getElementById('tablaGesUbicaciones');
         var tablaSectores = document.getElementById('tablaGesSectores');
+        var tablaPuestos = document.getElementById('tablaGesPuestos');
         var tablaDisponibles = document.getElementById('tablaGesTiposDisponibles');
         var tablaAsignados = document.getElementById('tablaGesTiposAsignados');
         var infoSeleccion = document.getElementById('infoSeleccionGES');
@@ -13,8 +14,19 @@
         var vistaAsignados = document.getElementById('gesVistaAsignados');
         var btnVolverSectores = document.getElementById('btnGesVolverSectores');
         var tituloAsignados = document.getElementById('gesTituloAsignados');
+        var btnNuevoSector = document.getElementById('btnGesNuevoSector');
+        var btnNuevoPuesto = document.getElementById('btnGesNuevoPuesto');
+        var btnNuevoTipo = document.getElementById('btnGesNuevoTipo');
+        var modalPuesto = document.getElementById('modalGesPuesto');
+        var formPuesto = document.getElementById('formGesPuesto');
+        var inputPuestoNombre = document.getElementById('gesPuestoNombre');
+        var inputPuestoUbicacion = document.getElementById('gesPuestoUbicacionId');
+        var inputPuestoSector = document.getElementById('gesPuestoSectorId');
+        var btnCerrarPuesto = document.getElementById('btnCerrarGesPuesto');
+        var btnCancelarPuesto = document.getElementById('btnCancelarGesPuesto');
+        var btnGuardarPuesto = document.getElementById('btnGuardarGesPuesto');
 
-        if (!tablaUbicaciones || !tablaSectores || !tablaDisponibles || !tablaAsignados || !vistaSectores || !vistaAsignados) {
+        if (!tablaUbicaciones || !tablaSectores || !tablaPuestos || !tablaDisponibles || !tablaAsignados || !vistaSectores || !vistaAsignados) {
             return;
         }
 
@@ -23,9 +35,14 @@
             ubicacionNombre: '',
             sectorId: null,
             sectorNombre: '',
+            puestoId: null,
+            puestoNombre: '',
+            usaPuestos: false,
             tipoDisponibleId: null,
             tipoAsignadoId: null,
         };
+        var activeTbody = null;
+        var tableNavigation = [];
         var sortState = {
             tablaGesUbicaciones: { key: null, order: 'asc' },
             tablaGesSectores: { key: null, order: 'asc' },
@@ -48,30 +65,6 @@
             }
         }
 
-        function confirmarAccion(titulo, mensaje, peligro) {
-            if (typeof window.abrirModalConfirmacion === 'function') {
-                return new Promise(function (resolve) {
-                    window.abrirModalConfirmacion(
-                        titulo || 'Confirmar acción',
-                        mensaje || '¿Desea continuar?',
-                        function () { resolve(true); },
-                        false,
-                        !!peligro
-                    );
-                    var overlay = document.getElementById('modal-confirmacion-overlay');
-                    if (!overlay) return;
-                    var observer = new MutationObserver(function () {
-                        if (!overlay.classList.contains('activo')) {
-                            observer.disconnect();
-                            resolve(false);
-                        }
-                    });
-                    observer.observe(overlay, { attributes: true, attributeFilter: ['class'] });
-                });
-            }
-            return Promise.resolve(window.confirm(mensaje || '¿Desea continuar?'));
-        }
-
         function updateInfo() {
             if (!state.ubicacionId) {
                 infoSeleccion.textContent = 'Seleccione una ubicación y un sector.';
@@ -83,13 +76,35 @@
                 return;
             }
 
+            if (state.usaPuestos && !state.puestoId) {
+                infoSeleccion.textContent = 'Ubicación: ' + state.ubicacionNombre + ' | Sector: ' + state.sectorNombre + '. Seleccione un puesto.';
+                return;
+            }
+
+            if (state.usaPuestos && state.puestoId) {
+                infoSeleccion.textContent = 'Ubicación: ' + state.ubicacionNombre + ' | Sector: ' + state.sectorNombre + ' | Puesto: ' + state.puestoNombre;
+                return;
+            }
+
             infoSeleccion.textContent = 'Ubicación: ' + state.ubicacionNombre + ' | Sector: ' + state.sectorNombre;
         }
 
         function updateButtons() {
             var habilitar = state.ubicacionId && state.sectorId;
+            if (habilitar && state.usaPuestos && !state.puestoId) {
+                habilitar = false;
+            }
             btnAsignar.disabled = !(habilitar && state.tipoDisponibleId);
             btnQuitar.disabled = !(habilitar && state.tipoAsignadoId);
+            if (btnNuevoSector) {
+                btnNuevoSector.disabled = !state.ubicacionId;
+            }
+            if (btnNuevoPuesto) {
+                btnNuevoPuesto.disabled = !(state.ubicacionId && state.sectorId);
+            }
+            if (btnNuevoTipo) {
+                btnNuevoTipo.disabled = !habilitar;
+            }
         }
 
         function clearSelection(tbody) {
@@ -109,6 +124,37 @@
             tbody.appendChild(tr);
         }
 
+        function insertarSectorCreado(sector) {
+            if (!sector || !sector.id || Number(sector.ubicacion_id) !== Number(state.ubicacionId)) {
+                return;
+            }
+
+            var tbody = tablaSectores.querySelector('tbody');
+            var existing = Array.from(tbody.querySelectorAll('tr[data-id]'))
+                .find(function (row) { return String(row.dataset.id) === String(sector.id); });
+            if (existing) {
+                existing.dataset.nombre = sector.nombre || '';
+                existing.children[1].textContent = sector.nombre || '';
+                return;
+            }
+
+            var empty = tbody.querySelector('.td-vacio');
+            if (empty) empty.closest('tr').remove();
+
+            var row = document.createElement('tr');
+            row.dataset.id = sector.id;
+            row.dataset.nombre = sector.nombre || '';
+            row.innerHTML = '<td></td><td></td>';
+            row.children[0].textContent = sector.id;
+            row.children[1].textContent = sector.nombre || '';
+            tbody.appendChild(row);
+            if (sortState.tablaGesSectores && sortState.tablaGesSectores.key) {
+                reapplyCurrentSort(tablaSectores);
+            } else {
+                sortTbodyByIdAsc(tbody);
+            }
+        }
+
         function mostrarVistaSectores() {
             vistaSectores.classList.remove('ges-oculto');
             vistaAsignados.classList.add('ges-oculto');
@@ -119,17 +165,60 @@
             vistaAsignados.classList.remove('ges-oculto');
         }
 
+        function seleccionarFila(tbody, row, onSelect) {
+            if (!tbody || !row) {
+                return;
+            }
+
+            activeTbody = tbody;
+            clearSelection(tbody);
+            row.classList.add('seleccionado');
+            row.scrollIntoView({ block: 'nearest' });
+            onSelect(row);
+        }
+
         function bindRowSelection(tbody, onSelect) {
+            tableNavigation.push({ tbody: tbody, onSelect: onSelect });
             tbody.addEventListener('click', function (event) {
                 var row = event.target.closest('tr[data-id]');
                 if (!row) {
                     return;
                 }
 
-                clearSelection(tbody);
-                row.classList.add('seleccionado');
-                onSelect(row);
+                seleccionarFila(tbody, row, onSelect);
             });
+        }
+
+        function moverSeleccionTabla(direccion) {
+            if (!activeTbody) {
+                return false;
+            }
+            if (!activeTbody.closest('.ges-tabla-wrap') || activeTbody.closest('.ges-oculto')) {
+                return false;
+            }
+
+            var config = tableNavigation.find(function (item) {
+                return item.tbody === activeTbody;
+            });
+            if (!config) {
+                return false;
+            }
+
+            var rows = Array.from(activeTbody.querySelectorAll('tr[data-id]'));
+            if (!rows.length) {
+                return false;
+            }
+
+            var actual = activeTbody.querySelector('tr.seleccionado[data-id]');
+            var index = actual ? rows.indexOf(actual) : -1;
+            var nextIndex = index + direccion;
+            if (index === -1) {
+                nextIndex = direccion > 0 ? 0 : rows.length - 1;
+            }
+            nextIndex = Math.max(0, Math.min(rows.length - 1, nextIndex));
+
+            seleccionarFila(activeTbody, rows[nextIndex], config.onSelect);
+            return true;
         }
 
         function sortTbodyByIdAsc(tbody) {
@@ -246,11 +335,15 @@
             tbody.innerHTML = '';
             state.sectorId = null;
             state.sectorNombre = '';
+            state.puestoId = null;
+            state.puestoNombre = '';
+            state.usaPuestos = false;
             state.tipoDisponibleId = null;
             state.tipoAsignadoId = null;
 
             if (!sectores.length) {
                 setPlaceholder(tbody, 'No hay sectores para esta ubicación.', 2);
+                setPlaceholder(tablaPuestos.querySelector('tbody'), 'No hay puestos para mostrar.', 2);
                 setPlaceholder(tablaDisponibles.querySelector('tbody'), 'No hay tipos para mostrar.', 2);
                 setPlaceholder(tablaAsignados.querySelector('tbody'), 'No hay tipos asignados.', 3);
                 updateInfo();
@@ -273,8 +366,40 @@
 
             setPlaceholder(tablaDisponibles.querySelector('tbody'), 'Seleccione un sector.', 2);
             setPlaceholder(tablaAsignados.querySelector('tbody'), 'Seleccione un sector.', 3);
+            setPlaceholder(tablaPuestos.querySelector('tbody'), 'Seleccione un sector.', 2);
             updateInfo();
             updateButtons();
+        }
+
+        function renderPuestos(puestos, selectedPuestoId) {
+            var tbody = tablaPuestos.querySelector('tbody');
+            tbody.innerHTML = '';
+            state.puestoId = null;
+            state.puestoNombre = '';
+
+            if (!state.usaPuestos) {
+                setPlaceholder(tbody, 'Este sector no usa puestos.', 2);
+                return;
+            }
+
+            if (!Array.isArray(puestos) || !puestos.length) {
+                setPlaceholder(tbody, 'No hay puestos creados para este sector.', 2);
+                return;
+            }
+
+            puestos.forEach(function (puesto) {
+                var tr = document.createElement('tr');
+                tr.dataset.id = puesto.id;
+                tr.dataset.nombre = puesto.nombre || '';
+                tr.innerHTML = '<td>' + puesto.id + '</td><td>' + (puesto.nombre || '') + '</td>';
+                if (selectedPuestoId && Number(selectedPuestoId) === Number(puesto.id)) {
+                    tr.classList.add('seleccionado');
+                    state.puestoId = Number(puesto.id);
+                    state.puestoNombre = puesto.nombre || '';
+                }
+                tbody.appendChild(tr);
+            });
+            sortTbodyByIdAsc(tbody);
         }
 
         function renderTipos(payload) {
@@ -285,6 +410,17 @@
             tbodyAsignados.innerHTML = '';
             state.tipoDisponibleId = null;
             state.tipoAsignadoId = null;
+            state.usaPuestos = !!payload.usa_puestos;
+            var puestoSeleccionado = payload.puesto_id || state.puestoId;
+            renderPuestos(payload.puestos || [], puestoSeleccionado);
+
+            if (state.usaPuestos && !state.puestoId) {
+                setPlaceholder(tbodyDisponibles, 'Seleccione un puesto.', 2);
+                setPlaceholder(tbodyAsignados, 'Seleccione un puesto.', 3);
+                updateInfo();
+                updateButtons();
+                return;
+            }
 
             if (!payload.disponibles || payload.disponibles.length === 0) {
                 setPlaceholder(tbodyDisponibles, 'No hay tipos disponibles.', 2);
@@ -355,7 +491,7 @@
 
             try {
                 var response = await fetch(
-                    '/lugares/equipos-sector/ubicaciones/' + state.ubicacionId + '/sectores/' + state.sectorId + '/tipos',
+                    '/lugares/equipos-sector/ubicaciones/' + state.ubicacionId + '/sectores/' + state.sectorId + '/tipos' + (state.puestoId ? ('?puesto_id=' + state.puestoId) : ''),
                     {
                         headers: {
                             'Accept': 'application/json',
@@ -394,21 +530,24 @@
             return data;
         }
 
-        btnAsignar.addEventListener('click', async function () {
-            if (!state.tipoDisponibleId) {
+        function contextoListo() {
+            if (!state.ubicacionId || !state.sectorId) {
+                return false;
+            }
+            return !(state.usaPuestos && !state.puestoId);
+        }
+
+        async function asignarTipo(tipoId) {
+            if (!tipoId || !contextoListo()) {
                 return;
             }
 
             try {
-                var confirmadoAsignar = await confirmarAccion(
-                    'Asignar tipo',
-                    'Asignar tipo. ¿Desea continuar?'
-                );
-                if (!confirmadoAsignar) return;
                 await postJson('/lugares/equipos-sector/asignar', {
                     ubicacion_id: state.ubicacionId,
                     sector_id: state.sectorId,
-                    tipo_id: state.tipoDisponibleId,
+                    puesto_id: state.puestoId,
+                    tipo_id: tipoId,
                 });
 
                 notify('Tipo asignado correctamente.', 'success');
@@ -416,24 +555,19 @@
             } catch (error) {
                 notify(error.message || 'No se pudo asignar el tipo.', 'error');
             }
-        });
+        }
 
-        btnQuitar.addEventListener('click', async function () {
-            if (!state.tipoAsignadoId) {
+        async function quitarTipo(tipoId) {
+            if (!tipoId || !contextoListo()) {
                 return;
             }
 
             try {
-                var confirmadoQuitar = await confirmarAccion(
-                    'Quitar tipo',
-                    'Quitar tipo. ¿Desea continuar?',
-                    true
-                );
-                if (!confirmadoQuitar) return;
                 await postJson('/lugares/equipos-sector/quitar', {
                     ubicacion_id: state.ubicacionId,
                     sector_id: state.sectorId,
-                    tipo_id: state.tipoAsignadoId,
+                    puesto_id: state.puestoId,
+                    tipo_id: tipoId,
                 });
 
                 notify('Tipo quitado correctamente.', 'success');
@@ -441,6 +575,73 @@
             } catch (error) {
                 notify(error.message || 'No se pudo quitar el tipo.', 'error');
             }
+        }
+
+        function upsertHidden(form, name, value) {
+            if (!form) {
+                return;
+            }
+            var input = form.querySelector('input[name="' + name + '"]');
+            if (!input) {
+                input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                form.appendChild(input);
+            }
+            input.value = value == null ? '' : String(value);
+        }
+
+        function abrirNuevoSector() {
+            if (!state.ubicacionId || typeof window.abrirModalSector !== 'function') {
+                return;
+            }
+
+            window.abrirModalSector('crear');
+            var formSector = document.getElementById('formSector');
+            upsertHidden(formSector, 'ubicacion_id', state.ubicacionId);
+        }
+
+        function abrirNuevoTipo() {
+            if (btnNuevoTipo && btnNuevoTipo.disabled) {
+                return;
+            }
+            if (typeof window.abrirModalTipo === 'function') {
+                window.abrirModalTipo('crear');
+            }
+        }
+
+        function abrirNuevoPuesto() {
+            if (!modalPuesto || !formPuesto || !state.ubicacionId || !state.sectorId) {
+                return;
+            }
+
+            formPuesto.reset();
+            formPuesto.action = '/puestos/crear';
+            inputPuestoUbicacion.value = state.ubicacionId;
+            inputPuestoSector.value = state.sectorId;
+            modalPuesto.classList.add('show');
+            modalPuesto.setAttribute('aria-hidden', 'false');
+            setTimeout(function () {
+                inputPuestoNombre.focus();
+            }, 0);
+        }
+
+        function cerrarNuevoPuesto() {
+            if (!modalPuesto || !formPuesto) {
+                return;
+            }
+
+            modalPuesto.classList.remove('show');
+            modalPuesto.setAttribute('aria-hidden', 'true');
+            formPuesto.reset();
+        }
+
+        btnAsignar.addEventListener('click', function () {
+            asignarTipo(state.tipoDisponibleId);
+        });
+
+        btnQuitar.addEventListener('click', function () {
+            quitarTipo(state.tipoAsignadoId);
         });
 
         tablaAsignados.addEventListener('change', async function (event) {
@@ -461,17 +662,10 @@
             }
 
             try {
-                var confirmadoCantidad = await confirmarAccion(
-                    'Actualizar cantidad',
-                    'Actualizar cantidad. ¿Desea continuar?'
-                );
-                if (!confirmadoCantidad) {
-                    input.value = input.dataset.prev || '';
-                    return;
-                }
                 await postJson('/lugares/equipos-sector/cantidad', {
                     ubicacion_id: state.ubicacionId,
                     sector_id: state.sectorId,
+                    puesto_id: state.puestoId,
                     tipo_id: Number(input.dataset.tipoId),
                     cantidad: cantidad,
                 });
@@ -483,14 +677,114 @@
             }
         });
 
+        if (btnNuevoSector) {
+            btnNuevoSector.addEventListener('click', abrirNuevoSector);
+        }
+
+        if (btnNuevoPuesto) {
+            btnNuevoPuesto.addEventListener('click', abrirNuevoPuesto);
+        }
+
+        if (btnNuevoTipo) {
+            btnNuevoTipo.addEventListener('click', abrirNuevoTipo);
+        }
+
+        if (btnCerrarPuesto) {
+            btnCerrarPuesto.addEventListener('click', cerrarNuevoPuesto);
+        }
+
+        if (btnCancelarPuesto) {
+            btnCancelarPuesto.addEventListener('click', cerrarNuevoPuesto);
+        }
+
+        if (modalPuesto) {
+            modalPuesto.addEventListener('click', function (event) {
+                if (event.target === modalPuesto) {
+                    cerrarNuevoPuesto();
+                }
+            });
+        }
+
+        if (formPuesto) {
+            formPuesto.addEventListener('submit', async function (event) {
+                event.preventDefault();
+                if (btnGuardarPuesto) {
+                    btnGuardarPuesto.disabled = true;
+                }
+
+                try {
+                    var response = await fetch(formPuesto.action, {
+                        method: 'POST',
+                        body: new FormData(formPuesto),
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    });
+                    var data = await response.json();
+                    if (!response.ok || !data.success) {
+                        var errors = data && data.errors ? data.errors : {};
+                        var firstField = Object.keys(errors)[0];
+                        var message = (firstField && Array.isArray(errors[firstField]) ? errors[firstField][0] : null)
+                            || data?.message
+                            || 'No se pudo crear el puesto.';
+                        throw new Error(message);
+                    }
+
+                    notify(data.message || 'Puesto creado correctamente.', 'success');
+                    cerrarNuevoPuesto();
+                    if (data.id) {
+                        state.puestoId = Number(data.id);
+                        state.puestoNombre = data.nombre || '';
+                    }
+                    await fetchTipos();
+                } catch (error) {
+                    notify(error.message || 'No se pudo crear el puesto.', 'error');
+                } finally {
+                    if (btnGuardarPuesto) {
+                        btnGuardarPuesto.disabled = false;
+                    }
+                }
+            });
+        }
+
+        window.addEventListener('gesSectorCreado', function (event) {
+            insertarSectorCreado(event.detail);
+        });
+
+        window.addEventListener('gesTipoCreado', function () {
+            fetchTipos();
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') {
+                return;
+            }
+            if (document.querySelector('.modal-overlay.show, .modal-overlay[aria-hidden="false"]')) {
+                return;
+            }
+            if (event.target.closest('input, textarea, select, button')) {
+                return;
+            }
+
+            var direccion = event.key === 'ArrowDown' ? 1 : -1;
+            if (moverSeleccionTabla(direccion)) {
+                event.preventDefault();
+            }
+        });
+
         bindRowSelection(tablaUbicaciones.querySelector('tbody'), function (row) {
             state.ubicacionId = Number(row.dataset.id);
             state.ubicacionNombre = row.dataset.nombre || '';
             state.sectorId = null;
             state.sectorNombre = '';
+            state.puestoId = null;
+            state.puestoNombre = '';
+            state.usaPuestos = false;
             state.tipoDisponibleId = null;
             state.tipoAsignadoId = null;
             mostrarVistaSectores();
+            setPlaceholder(tablaPuestos.querySelector('tbody'), 'Seleccione un sector.', 2);
             setPlaceholder(tablaDisponibles.querySelector('tbody'), 'Seleccione un sector.', 2);
             setPlaceholder(tablaAsignados.querySelector('tbody'), 'Seleccione un sector.', 3);
             updateInfo();
@@ -501,6 +795,9 @@
         bindRowSelection(tablaSectores.querySelector('tbody'), function (row) {
             state.sectorId = Number(row.dataset.id);
             state.sectorNombre = row.dataset.nombre || '';
+            state.puestoId = null;
+            state.puestoNombre = '';
+            state.usaPuestos = false;
             state.tipoDisponibleId = null;
             state.tipoAsignadoId = null;
             if (tituloAsignados) {
@@ -526,13 +823,52 @@
             updateButtons();
         });
 
+        tablaDisponibles.querySelector('tbody').addEventListener('dblclick', function (event) {
+            var row = event.target.closest('tr[data-id]');
+            if (!row) {
+                return;
+            }
+
+            asignarTipo(Number(row.dataset.id));
+        });
+
+        tablaAsignados.querySelector('tbody').addEventListener('dblclick', function (event) {
+            if (event.target.closest('.ges-cantidad-input')) {
+                return;
+            }
+
+            var row = event.target.closest('tr[data-id]');
+            if (!row) {
+                return;
+            }
+
+            quitarTipo(Number(row.dataset.id));
+        });
+
+        bindRowSelection(tablaPuestos.querySelector('tbody'), function (row) {
+            state.puestoId = Number(row.dataset.id);
+            state.puestoNombre = row.dataset.nombre || '';
+            state.tipoDisponibleId = null;
+            state.tipoAsignadoId = null;
+            clearSelection(tablaDisponibles.querySelector('tbody'));
+            clearSelection(tablaAsignados.querySelector('tbody'));
+            updateInfo();
+            updateButtons();
+            fetchTipos();
+        });
+
         if (btnVolverSectores) {
             btnVolverSectores.addEventListener('click', function () {
                 state.sectorId = null;
                 state.sectorNombre = '';
+                state.puestoId = null;
+                state.puestoNombre = '';
+                state.usaPuestos = false;
                 state.tipoDisponibleId = null;
                 state.tipoAsignadoId = null;
                 clearSelection(tablaSectores.querySelector('tbody'));
+                clearSelection(tablaPuestos.querySelector('tbody'));
+                setPlaceholder(tablaPuestos.querySelector('tbody'), 'Seleccione un sector.', 2);
                 setPlaceholder(tablaDisponibles.querySelector('tbody'), 'Seleccione un sector.', 2);
                 setPlaceholder(tablaAsignados.querySelector('tbody'), 'Seleccione un sector.', 3);
                 mostrarVistaSectores();

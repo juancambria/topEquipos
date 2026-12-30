@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Factura;
 use App\Models\FacturaDetalle;
 use App\Models\FacturaPdf;
+use App\Models\Historial;
 use App\Models\Proveedor;
 use App\Models\Equipo;
 use App\Models\Marca;
@@ -17,6 +18,8 @@ use App\Models\Material;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -25,6 +28,9 @@ class FacturaController extends Controller
 {
     /** Cantidad máxima de PDF por factura (ya guardados + nuevos en un mismo guardado). */
     private const MAX_PDFS_POR_FACTURA = 5;
+    private const DOLAR_CACHE_KEY = 'dolar.oficial.v1';
+    private const DOLAR_OFICIAL_API_URL = 'https://dolarapi.com/v1/dolares/oficial';
+    private static ?bool $facturasTieneCamposUsd = null;
 
     public function index(Request $request)
     {
@@ -70,7 +76,7 @@ class FacturaController extends Controller
     {
         try {
             $factura = Factura::with('proveedor')->findOrFail($id);
-            $factura->load(['detalles', 'pdfs']);
+            $factura->load(['detalles.equipo.tipo', 'detalles.ubicacion', 'detalles.sector', 'pdfs']);
             
             $detallesCompra = $factura->detalles->filter(fn($d) => $d->operacion === 'compra');
 
@@ -82,7 +88,6 @@ class FacturaController extends Controller
                 if ($detalle->de === 'Equipo') {
                     $equipos = Equipo::where('numeroFactura', $factura->numero)
                         ->where('observacion', 'LIKE', '%' . $detalle->concepto . '%')
-                        ->take(10)
                         ->with('tipo')
                         ->get(['id', 'serie', 'idTipo'])
                         ->map(fn($e) => [
@@ -154,6 +159,8 @@ class FacturaController extends Controller
                 'iva105' => $factura->iva105,
                 'iva21' => $factura->iva21,
                 'total' => $factura->total,
+                'cotizacionDolar' => $factura->cotizacionDolar,
+                'totalUsd' => $factura->totalUsd,
                 'estado' => $factura->estado,
                 'detalles' => $detallesOrdenados->map(static fn ($d) => [
                     'idFacturaDet' => $d->idFacturaDet,
@@ -167,6 +174,20 @@ class FacturaController extends Controller
                     'subtotal' => $d->subtotal,
                     'obra' => $d->obra,
                     'idCodigoCodigo' => $d->idCodigoCodigo,
+                    'equipoVinculado' => $d->operacion === 'mano_obra' && $d->equipo ? [
+                        'id' => $d->equipo->id,
+                        'serie' => $d->equipo->serie,
+                        'tipo' => $d->equipo->tipo?->nombreTipo ?? '—',
+                    ] : null,
+                    'ubicacionVinculada' => $d->operacion === 'mano_obra' && $d->ubicacion ? [
+                        'id' => $d->ubicacion->id,
+                        'codigo' => $d->ubicacion->codigo,
+                        'nombre' => $d->ubicacion->nombre,
+                    ] : null,
+                    'sectorVinculado' => $d->operacion === 'mano_obra' && $d->sector ? [
+                        'id' => $d->sector->id,
+                        'nombre' => $d->sector->nombre,
+                    ] : null,
                 ]),
                 'pdfs' => $factura->pdfs->map(static fn ($p) => [
                     'idFacturaPdf' => $p->idFacturaPdf,
@@ -221,7 +242,13 @@ class FacturaController extends Controller
             'detalles.*.porcentajeDto' => 'nullable|numeric|min:0|max:100',
             'detalles.*.subtotal' => 'nullable|numeric|min:0',
             'detalles.*.obra' => 'nullable|string|max:15',
+            'detalles.*.idCodigoCodigo' => 'nullable|integer|min:0',
+            'detalles.*.ubicacion_id' => 'nullable|integer|min:1',
+            'detalles.*.sector_id' => 'nullable|integer|min:1',
+            'detalles.*.ubicacion_id' => 'nullable|integer|min:1',
+            'detalles.*.sector_id' => 'nullable|integer|min:1',
         ], $this->facturaPdfUploadRules()));
+        $this->validarEquiposVinculadosManoObra($data['detalles'] ?? []);
 
         DB::beginTransaction();
 
@@ -245,11 +272,13 @@ class FacturaController extends Controller
             if (!empty($data['detalles']) && is_array($data['detalles'])) {
                 foreach ($data['detalles'] as $index => $detalleData) {
                     if (!empty($detalleData['concepto'])) {
+                        $detalleData['idCodigoCodigo'] = (int) ($detalleData['idCodigoCodigo'] ?? 0);
                         $detalle = new FacturaDetalle($detalleData);
                         $detalle->idFactura = $factura->idFactura;
                         $detalle->renglonFactura = $index + 1;
                         $detalle->calcularSubtotal();
                         $detalle->save();
+                        $this->registrarHistorialServicioTecnico($factura, $detalle);
                         
                         // Si es una operacion de compra de equipo, agregar a la lista
                         // Se crea una entrada por cada unidad de equipo
@@ -257,7 +286,8 @@ class FacturaController extends Controller
                             && !empty($detalleData['de']) && $detalleData['de'] === 'Equipo') {
                             $cantidadEquipos = intval($detalleData['cantidad'] ?? 1);
                             $precioRenglon = (float) ($detalleData['precioUnitario'] ?? 0);
-                            $precioPorEquipo = $cantidadEquipos > 0 ? ($precioRenglon / $cantidadEquipos) : 0;
+                            $porcentajeIva = (float) ($detalleData['porcentajeIva'] ?? 0);
+                            $precioPorEquipo = $precioRenglon * (1 + max(0, $porcentajeIva) / 100);
                             
                             // Crear una entrada por cada equipo
                             for ($i = 0; $i < $cantidadEquipos; $i++) {
@@ -277,6 +307,17 @@ class FacturaController extends Controller
                 
                 // Calcular totales de la factura
                 $factura->calcularTotales();
+            }
+
+            if ($this->facturasSoportaTotalesUsd()) {
+                $cotizacionDolar = $this->obtenerCotizacionDolarVentaActual();
+                $totalFactura = (float) ($factura->total ?? 0);
+
+                $factura->cotizacionDolar = $cotizacionDolar;
+                $factura->totalUsd = ($cotizacionDolar !== null && $cotizacionDolar > 0)
+                    ? ($totalFactura / $cotizacionDolar)
+                    : null;
+                $factura->save();
             }
 
             DB::commit();
@@ -300,6 +341,16 @@ class FacturaController extends Controller
                 $warningPdf = 'La factura quedó registrada, pero no se pudieron adjuntar uno o más PDF. Podés intentar cargarlos al editar la factura.';
             }
 
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Factura creada correctamente.',
+                    'warning' => $warningPdf,
+                    'factura' => $this->datosFacturaRespuesta($factura->fresh('proveedor')),
+                    'equiposPorCrear' => $equiposPorCrear,
+                ]);
+            }
+
             $redir = redirect()->to(url()->previous())
                 ->with('success', 'Factura creada correctamente.');
 
@@ -307,6 +358,12 @@ class FacturaController extends Controller
                 
         } catch (\Exception $e) {
             DB::rollBack();
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Error al crear la factura: ' . $e->getMessage(),
+                ], 500);
+            }
             return redirect()->back()->with('error', 'Error al crear la factura: ' . $e->getMessage());
         }
     }
@@ -348,7 +405,9 @@ class FacturaController extends Controller
             'detalles.*.porcentajeDto' => 'nullable|numeric|min:0|max:100',
             'detalles.*.subtotal' => 'nullable|numeric|min:0',
             'detalles.*.obra' => 'nullable|string|max:15',
+            'detalles.*.idCodigoCodigo' => 'nullable|integer|min:0',
         ], $this->facturaPdfUploadRules()));
+        $this->validarEquiposVinculadosManoObra($data['detalles'] ?? []);
 
         DB::beginTransaction();
 
@@ -373,11 +432,13 @@ class FacturaController extends Controller
                 
                 foreach ($data['detalles'] as $index => $detalleData) {
                     if (!empty($detalleData['concepto'])) {
+                        $detalleData['idCodigoCodigo'] = (int) ($detalleData['idCodigoCodigo'] ?? 0);
                         $detalle = new FacturaDetalle($detalleData);
                         $detalle->idFactura = $factura->idFactura;
                         $detalle->renglonFactura = $index + 1;
                         $detalle->calcularSubtotal();
                         $detalle->save();
+                        $this->registrarHistorialServicioTecnico($factura, $detalle);
                     }
                 }
                 
@@ -400,11 +461,26 @@ class FacturaController extends Controller
                 $warningPdf = 'Los cambios se guardaron, pero no se pudieron adjuntar uno o más PDF.';
             }
 
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Factura actualizada correctamente.',
+                    'warning' => $warningPdf,
+                    'factura' => $this->datosFacturaRespuesta($factura->fresh('proveedor')),
+                ]);
+            }
+
             $redir = redirect()->back()->with('success', 'Factura actualizada correctamente');
 
             return $warningPdf ? $redir->with('warning', $warningPdf) : $redir;
         } catch (\Exception $e) {
             DB::rollBack();
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Error al actualizar la factura: ' . $e->getMessage(),
+                ], 500);
+            }
             return redirect()->back()->with('error', 'Error al actualizar la factura: ' . $e->getMessage());
         }
     }
@@ -465,6 +541,80 @@ class FacturaController extends Controller
                 'serie' => $equipo->serie,
             ];
         }));
+    }
+
+    public function equiposVinculables(Request $request)
+    {
+        $buscar = trim((string) $request->query('q', ''));
+
+        $equipos = Equipo::query()
+            ->with(['tipo', 'marca', 'modelo'])
+            ->when($buscar !== '', function ($query) use ($buscar) {
+                $query->where(function ($equipoQuery) use ($buscar) {
+                    $equipoQuery->where('serie', 'like', '%' . $buscar . '%')
+                        ->orWhereHas('tipo', fn ($tipoQuery) => $tipoQuery->where('nombreTipo', 'like', '%' . $buscar . '%'))
+                        ->orWhereHas('marca', fn ($marcaQuery) => $marcaQuery->where('marca', 'like', '%' . $buscar . '%'))
+                        ->orWhereHas('modelo', fn ($modeloQuery) => $modeloQuery->where('modelo', 'like', '%' . $buscar . '%'));
+                    if (ctype_digit($buscar)) {
+                        $equipoQuery->orWhere('id', (int) $buscar);
+                    }
+                });
+            })
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Equipo $equipo) => [
+                'id' => $equipo->id,
+                'serie' => $equipo->serie,
+                'tipo' => $equipo->tipo?->nombreTipo ?? '—',
+                'marca' => $equipo->marca?->marca ?? '—',
+                'modelo' => $equipo->modelo?->modelo ?? '—',
+            ])
+            ->values();
+
+        return response()->json(['data' => $equipos]);
+    }
+
+    public function ubicacionesVinculables(Request $request)
+    {
+        $buscar = trim((string) $request->query('q', ''));
+
+        $ubicaciones = Ubicacion::activos()
+            ->when($buscar !== '', function ($query) use ($buscar) {
+                $query->where(function ($ubicacionQuery) use ($buscar) {
+                    $ubicacionQuery->where('nombre', 'like', '%' . $buscar . '%')
+                        ->orWhere('codigo', 'like', '%' . $buscar . '%')
+                        ->orWhere('ciudad', 'like', '%' . $buscar . '%');
+                    if (ctype_digit($buscar)) {
+                        $ubicacionQuery->orWhere('id', (int) $buscar);
+                    }
+                });
+            })
+            ->orderByRaw("CAST(COALESCE(codigo, '0') AS UNSIGNED) ASC")
+            ->orderBy('nombre')
+            ->get(['id', 'codigo', 'nombre', 'ciudad', 'provincia'])
+            ->map(fn (Ubicacion $ubicacion) => [
+                'id' => $ubicacion->id,
+                'codigo' => $ubicacion->codigo,
+                'nombre' => $ubicacion->nombre,
+                'ciudad' => $ubicacion->ciudad,
+                'provincia' => $ubicacion->provincia,
+            ])
+            ->values();
+
+        return response()->json(['data' => $ubicaciones]);
+    }
+
+    public function sectoresVinculables(int $ubicacionId)
+    {
+        Ubicacion::activos()->findOrFail($ubicacionId);
+
+        $sectores = Sector::activos()
+            ->whereHas('ubicaciones', fn ($query) => $query->where('ubicaciones.id', $ubicacionId))
+            ->orderBy('nombre')
+            ->get(['id', 'nombre'])
+            ->values();
+
+        return response()->json(['data' => $sectores]);
     }
 
     /**
@@ -571,10 +721,38 @@ class FacturaController extends Controller
         } catch (\Throwable $e) {
             DB::rollBack();
 
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No se pudo eliminar la factura: ' . $e->getMessage(),
+                ], 500);
+            }
+
             return redirect()->back()->with('error', 'No se pudo eliminar la factura: ' . $e->getMessage());
         }
 
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Factura eliminada correctamente',
+            ]);
+        }
+
         return redirect()->back()->with('success', 'Factura eliminada correctamente');
+    }
+
+    private function datosFacturaRespuesta(Factura $factura): array
+    {
+        return [
+            'idFactura' => $factura->idFactura,
+            'numero' => $factura->numero,
+            'fecha' => $factura->fecha ? $factura->fecha->format('Y-m-d') : null,
+            'idProveedor' => $factura->idProveedor,
+            'proveedor' => $factura->proveedor?->proveedor ?? 'N/A',
+            'total' => (float) ($factura->total ?? 0),
+            'observacion' => $factura->observacion ?? '',
+            'estado' => $factura->estado,
+        ];
     }
 
     public function porProveedor($idProveedor)
@@ -694,7 +872,9 @@ class FacturaController extends Controller
             return $fallback;
         }
 
-        return substr($base, 0, 120);
+        $nombreSinExtension = preg_replace('/\.pdf$/i', '', $base);
+
+        return substr($nombreSinExtension, 0, 116) . '.pdf';
     }
 
     /**
@@ -890,5 +1070,108 @@ class FacturaController extends Controller
         }
 
         return redirect()->back()->with('success', 'PDF eliminado correctamente');
+    }
+
+    private function obtenerCotizacionDolarVentaActual(): ?float
+    {
+        $cached = Cache::get(self::DOLAR_CACHE_KEY);
+        $ventaCache = is_array($cached) ? (float) ($cached['venta'] ?? 0) : 0.0;
+        if ($ventaCache > 0) {
+            return $ventaCache;
+        }
+
+        try {
+            $response = Http::timeout(8)->acceptJson()->get(self::DOLAR_OFICIAL_API_URL);
+            if ($response->ok()) {
+                $payload = $response->json();
+                $venta = is_array($payload) ? (float) ($payload['venta'] ?? 0) : 0.0;
+                if ($venta > 0) {
+                    $data = [
+                        'moneda' => (string) ($payload['moneda'] ?? 'USD'),
+                        'casa' => (string) ($payload['casa'] ?? 'oficial'),
+                        'nombre' => (string) ($payload['nombre'] ?? 'Oficial'),
+                        'compra' => (float) ($payload['compra'] ?? 0),
+                        'venta' => $venta,
+                        'fechaActualizacion' => (string) ($payload['fechaActualizacion'] ?? ''),
+                        'fetchedAt' => now()->toIso8601String(),
+                    ];
+
+                    Cache::put(self::DOLAR_CACHE_KEY, $data, now()->addSeconds(120));
+
+                    return $venta;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Mantener flujo de alta de factura aun si falla la cotización.
+        }
+
+        return null;
+    }
+
+    private function validarEquiposVinculadosManoObra(array $detalles): void
+    {
+        $errores = [];
+        foreach ($detalles as $index => $detalle) {
+            if (($detalle['operacion'] ?? null) !== 'mano_obra' || empty($detalle['de'])) {
+                continue;
+            }
+
+            if ($detalle['de'] === 'Equipo') {
+                $equipoId = (int) ($detalle['idCodigoCodigo'] ?? 0);
+                if ($equipoId < 1 || !Equipo::whereKey($equipoId)->exists()) {
+                    $errores["detalles.{$index}.idCodigoCodigo"] = 'Vinculá un equipo existente a cada renglón de mano de obra.';
+                }
+            } elseif ($detalle['de'] === 'Sucursal') {
+                $ubicacionId = (int) ($detalle['ubicacion_id'] ?? 0);
+                if ($ubicacionId < 1 || !Ubicacion::activos()->whereKey($ubicacionId)->exists()) {
+                    $errores["detalles.{$index}.ubicacion_id"] = 'Seleccioná una ubicación activa para el renglón de mano de obra.';
+                }
+
+                $sectorId = (int) ($detalle['sector_id'] ?? 0);
+                if ($sectorId > 0) {
+                    $sectorPertenece = Sector::activos()
+                        ->whereKey($sectorId)
+                        ->whereHas('ubicaciones', fn ($query) => $query->where('ubicaciones.id', $ubicacionId))
+                        ->exists();
+                    if (! $sectorPertenece) {
+                        $errores["detalles.{$index}.sector_id"] = 'El sector seleccionado no pertenece a la ubicación indicada.';
+                    }
+                }
+            }
+        }
+
+        if ($errores) {
+            throw ValidationException::withMessages($errores);
+        }
+    }
+
+    private function registrarHistorialServicioTecnico(Factura $factura, FacturaDetalle $detalle): void
+    {
+        if ($detalle->operacion !== 'mano_obra' || (int) $detalle->idCodigoCodigo < 1) {
+            return;
+        }
+
+        $fechaServicio = $factura->fecha?->copy()->startOfDay() ?? now();
+        Historial::create([
+            'equipo_id' => (int) $detalle->idCodigoCodigo,
+            'factura_detalle_id' => (int) $detalle->idFacturaDet,
+            'accion' => 'SERVICIO TÉCNICO',
+            'detalle' => "Para más detalle, buscar la factura N° {$factura->numero} (renglón {$detalle->renglonFactura}).",
+            'observacion' => $detalle->concepto,
+            'user_id' => auth()->id(),
+            'created_at' => $fechaServicio,
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function facturasSoportaTotalesUsd(): bool
+    {
+        if (self::$facturasTieneCamposUsd !== null) {
+            return self::$facturasTieneCamposUsd;
+        }
+
+        self::$facturasTieneCamposUsd = Schema::hasColumns('facturas', ['cotizacionDolar', 'totalUsd']);
+
+        return self::$facturasTieneCamposUsd;
     }
 }

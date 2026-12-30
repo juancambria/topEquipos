@@ -426,6 +426,23 @@
     padding-left: 24px;
 }
 
+.input-moneda.input-moneda-usd input {
+    padding-left: 40px;
+}
+
+.precio-conversion-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.precio-cotizacion {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #666;
+}
+
 .modal-sector-footer {
     display: flex;
     justify-content: flex-end;
@@ -589,6 +606,47 @@ input[type="file"] {
     display: none;
 }
 
+.equipo-qr-opciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    min-width: 0;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border: 1px solid #d5d5d5;
+    border-radius: 6px;
+    background: #fafafa;
+}
+
+.equipo-qr-opciones[hidden] {
+    display: none;
+}
+
+.equipo-qr-opciones legend {
+    padding: 0 5px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.equipo-qr-opciones label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+}
+
+.equipo-qr-opciones input[type="checkbox"] {
+    width: auto;
+    margin: 0;
+}
+
+.equipo-qr-opciones small {
+    flex-basis: 100%;
+    color: #666;
+    font-size: 11px;
+}
+
 .modal-imagen-equipo-overlay {
     z-index: 150000;
     align-items: center;
@@ -629,4 +687,195 @@ input[type="file"] {
     height: 32px;
     line-height: 1;
     z-index: 2;
+}
+
+#modalEquipo.show {
+    align-items: center;
+    padding: 12px;
+}
+
+#modalEquipo.show .modal-equipo {
+    width: 95%;
+    max-width: 1260px;
+    height: auto;
+    min-height: min(650px, calc(100vh - 24px));
+    max-height: none;
+    overflow: visible;
+}
+
+#modalEquipo .modal-equipo-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+    padding: 8px 12px 0;
+}
+
+#modalEquipo .modal-equipo-footer {
+    position: static;
+    margin-top: auto;
+}
+
+#modalEquipo .modal-equipo-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    flex: 1 1 auto;
+    align-items: stretch;
+}
+
+#modalEquipo .modal-equipo-col-main .form-grupo {
+    margin-bottom: 6px;
+}
+
+#modalEquipo .modal-equipo-col-secondary {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 8px;
+    border-left: 1px solid #e2e8f0;
+    border-right: 1px solid #e2e8f0;
+}
+
+#modalEquipo .modal-equipo-col-secondary .form-grupo {
+    margin: 0;
+}
+
+#modalEquipo #equipoObservacion {
+    height: 82px;
+    min-height: 82px;
+    max-height: 82px;
+}
+
+#modalEquipo #equipoPanelFactura {
+    padding: 10px 12px;
+}
+
+#modalEquipo .modal-equipo-col-side {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+}
+
+#modalEquipo #equipoAtributosBlock,
+#modalEquipo .modal-equipo-col-side .form-grupo-imagen {
+    width: 100%;
+    margin: 0;
+}
+
+#modalEquipo #equipoAtributosBlock {
+    padding: 9px 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+#modalEquipo .modal-equipo-col-side .form-grupo-imagen {
+    min-height: 0;
+    padding: 10px 12px;
+}
+
+#modalEquipo .preview-imagen--modal {
+    min-height: 186px;
+    max-height: 186px;
+}
+
+/* El formulario de factura mantiene las mismas tres columnas que el alta general. */
+#modalEquipoFactura .modal-equipo-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: stretch;
+}
+
+#modalEquipoFactura .modal-equipo-col-main .form-grupo {
+    margin-bottom: 6px;
+}
+
+#modalEquipoFactura .modal-equipo-col-secondary {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 8px;
+    border-left: 1px solid #e2e8f0;
+    border-right: 1px solid #e2e8f0;
+}
+
+#modalEquipoFactura .modal-equipo-col-secondary .form-grupo {
+    margin: 0;
+}
+
+#modalEquipoFactura #equipoFacturaObservacion {
+    height: 82px;
+    min-height: 82px;
+    max-height: 82px;
+}
+
+#modalEquipoFactura #equipoFacturaPanelFactura {
+    padding: 10px 12px;
+}
+
+#modalEquipoFactura .modal-equipo-col-side {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+}
+
+#modalEquipoFactura #equipoFacturaAtributosBlock,
+#modalEquipoFactura .modal-equipo-col-side .form-grupo-imagen {
+    width: 100%;
+    margin: 0;
+}
+
+#modalEquipoFactura #equipoFacturaAtributosBlock {
+    padding: 9px 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+#modalEquipoFactura .modal-equipo-col-side .form-grupo-imagen {
+    min-height: 0;
+    padding: 10px 12px;
+}
+
+#modalEquipoFactura .preview-imagen--modal {
+    min-height: 186px;
+    max-height: 186px;
+}
+
+@media (max-width: 900px) {
+    #modalEquipoFactura .modal-equipo-layout {
+        grid-template-columns: 1fr;
+    }
+
+    #modalEquipoFactura .modal-equipo-col-secondary {
+        padding: 8px 0;
+        border: 0;
+        border-top: 1px solid #e2e8f0;
+        border-bottom: 1px solid #e2e8f0;
+    }
+}
+
+@media (max-height: 820px) {
+    #modalEquipo .modal-equipo-header {
+        padding-top: 8px;
+        padding-bottom: 8px;
+    }
+
+    #modalEquipo .modal-equipo-col-main .form-grupo {
+        margin-bottom: 4px;
+    }
+
+    #modalEquipo .form-grupo input,
+    #modalEquipo .form-grupo select {
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
 }

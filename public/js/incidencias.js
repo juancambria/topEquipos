@@ -12,6 +12,7 @@
         var fechaDiaSeleccionado = null;
         var formSnapshot = null;
         var previewUrls = [];
+        var calendario = null;
 
         var modal = document.getElementById('modalIncidencia');
         var modalDia = document.getElementById('modalDiaIncidencias');
@@ -55,7 +56,7 @@
         }
 
         if (pagina.dataset.vista === 'calendario') {
-            OperacionesCalendar({
+            calendario = OperacionesCalendar({
                 apiUrl: pagina.dataset.apiCalendario,
                 gridEl: document.getElementById('calGrid'),
                 dowEl: document.getElementById('calDow'),
@@ -145,8 +146,9 @@
                 if (!tr) return;
                 seleccionarFila(tr);
             });
-            tbody.querySelectorAll('tr[data-id]').forEach(function (tr) {
-                tr.addEventListener('dblclick', function () { cargarYEditar(tr.dataset.id); });
+            tbody.addEventListener('dblclick', function (e) {
+                var tr = e.target.closest('tr[data-id]');
+                if (tr) cargarYEditar(tr.dataset.id);
             });
         }
 
@@ -298,8 +300,9 @@
                             throw new Error(msg);
                         }
                         mostrarToast(res.json.message, 'success');
+                        actualizarFila(res.json.data);
                         forceCerrarModal(modal);
-                        window.location.reload();
+                        if (calendario) calendario.cargar();
                     })
                     .catch(function (err) { mostrarToast(err.message, 'error'); });
             });
@@ -316,10 +319,122 @@
                     .then(function (json) {
                         if (!json.success) throw new Error(json.message);
                         mostrarToast(json.message, 'success');
-                        window.location.reload();
+                        quitarFilaSeleccionada();
+                        if (calendario) calendario.cargar();
                     })
                     .catch(function (err) { mostrarToast(err.message, 'error'); });
             });
+        }
+
+        function coincideConFiltros(data) {
+            var params = new URLSearchParams(window.location.search);
+            if (params.get('estado') && params.get('estado') !== data.estado) return false;
+            if (params.get('prioridad') && params.get('prioridad') !== data.prioridad) return false;
+            var buscar = (params.get('search') || '').trim().toLocaleLowerCase();
+            if (!buscar) return true;
+            return [
+                data.id, data.incidencia, data.solicito, data.observacion,
+                data.lugar, data.sector, data.tecnico,
+            ].some(function (value) {
+                return String(value || '').toLocaleLowerCase().includes(buscar);
+            });
+        }
+
+        function actualizarFila(data) {
+            if (!tbody || !data) return;
+            var existente = tbody.querySelector('tr[data-id="' + data.id + '"]');
+            if (!coincideConFiltros(data)) {
+                if (existente) existente.remove();
+                if (String(selectedId) === String(data.id)) limpiarSeleccion();
+                renderVacioSiCorresponde();
+                return;
+            }
+
+            var fila = existente || document.createElement('tr');
+            fila.dataset.id = data.id;
+            fila.dataset.fecha = data.fecha || '';
+            fila.dataset.estado = data.estado || '';
+            fila.dataset.prioridad = data.prioridad || '';
+            var valores = [
+                data.id,
+                data.fecha_formateada || '—',
+                data.lugar || '—',
+                data.sector || '—',
+                data.tecnico || '—',
+                data.incidencia || '',
+                null,
+                data.fecha_resolucion_formateada || '—',
+                data.prioridad_label || data.prioridad || '—',
+                data.partes_count || 0,
+            ];
+            fila.replaceChildren();
+            valores.forEach(function (valor, index) {
+                var td = document.createElement('td');
+                if (index === 6) {
+                    var badge = document.createElement('span');
+                    badge.className = 'op-badge op-estado-' + (data.estado || 'pendiente');
+                    badge.textContent = data.estado_label || data.estado || '';
+                    td.appendChild(badge);
+                } else {
+                    td.textContent = String(valor == null ? '' : valor);
+                }
+                fila.appendChild(td);
+            });
+            if (!existente) tbody.appendChild(fila);
+            ordenarFilas();
+            renderVacioSiCorresponde();
+            seleccionarFila(fila);
+        }
+
+        function ordenarFilas() {
+            var params = new URLSearchParams(window.location.search);
+            var columna = params.get('column') || 'fecha';
+            if (columna === 'created_at') return;
+            var descendente = (params.get('order') || 'desc') === 'desc';
+            Array.prototype.slice.call(tbody.querySelectorAll('tr[data-id]'))
+                .sort(function (a, b) {
+                    var av = columna === 'idIncidencia' ? Number(a.dataset.id)
+                        : (columna === 'estado' ? a.dataset.estado
+                            : (columna === 'prioridad' ? a.dataset.prioridad : a.dataset.fecha));
+                    var bv = columna === 'idIncidencia' ? Number(b.dataset.id)
+                        : (columna === 'estado' ? b.dataset.estado
+                            : (columna === 'prioridad' ? b.dataset.prioridad : b.dataset.fecha));
+                    var cmp = av < bv ? -1 : (av > bv ? 1 : 0);
+                    return descendente ? -cmp : cmp;
+                })
+                .forEach(function (fila) { tbody.appendChild(fila); });
+        }
+
+        function renderVacioSiCorresponde() {
+            var vacio = tbody && tbody.querySelector('.td-vacio');
+            if (!tbody) return;
+            if (tbody.querySelector('tr[data-id]')) {
+                if (vacio) vacio.closest('tr').remove();
+            } else if (!vacio) {
+                var fila = document.createElement('tr');
+                var celda = document.createElement('td');
+                celda.colSpan = 10;
+                celda.className = 'td-vacio';
+                celda.textContent = 'No hay incidencias registradas.';
+                fila.appendChild(celda);
+                tbody.appendChild(fila);
+            }
+        }
+
+        function limpiarSeleccion() {
+            selectedId = null;
+            tbody?.querySelectorAll('tr').forEach(function (r) { r.classList.remove('selected'); });
+            document.getElementById('selectedInfo').textContent = 'Ninguna incidencia seleccionada';
+            document.getElementById('btnEditar').disabled = true;
+            document.getElementById('btnEliminar').disabled = true;
+        }
+
+        function quitarFilaSeleccionada() {
+            if (!tbody) return;
+            var fila = tbody.querySelector('tr[data-id="' + selectedId + '"]');
+            if (fila) fila.remove();
+            limpiarSeleccion();
+            renderVacioSiCorresponde();
         }
 
         function solicitarCerrarModal() {

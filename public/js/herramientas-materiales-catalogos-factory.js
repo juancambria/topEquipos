@@ -123,6 +123,67 @@
       });
     }
 
+    function optionLabel(id) {
+      var select = c.$(id);
+      return select && select.selectedIndex >= 0 ? select.options[select.selectedIndex].textContent : '';
+    }
+
+    function upsertCatalogRow(spec, selection, kind, id, values, onEdit) {
+      var tbody = document.querySelector(spec.rowSelector.replace(/\s+tr.*$/, ''));
+      var row = tbody.querySelector('tr[data-id="' + id + '"]');
+      var cells;
+      if (kind === 'familias') cells = [id, values.name];
+      else if (kind === 'marcas' || kind === 'tipificaciones') cells = [id, values.familyName, values.name];
+      else cells = [id, values.familyName, values.brandName, values.name];
+
+      if (!row) {
+        var empty = tbody.querySelector('.td-vacio');
+        if (empty) empty.closest('tr').remove();
+        row = document.createElement('tr');
+        for (var i = 0; i < cells.length; i++) row.appendChild(document.createElement('td'));
+        row.tabIndex = 0;
+        row.addEventListener('click', function() { selection.select(row); });
+        row.addEventListener('dblclick', function() {
+          if (selection.getSelectedRow() !== row) selection.select(row);
+          onEdit(row);
+        });
+        tbody.appendChild(row);
+      }
+
+      row.dataset.id = String(id);
+      row.dataset.nombre = values.name || '';
+      if (kind !== 'familias') row.dataset.familiaId = String(values.familyId || '');
+      if (kind === 'modelos') row.dataset.marcaId = String(values.brandId || '');
+      cells.forEach(function(value, index) { row.cells[index].textContent = value == null ? '' : String(value); });
+
+      var search = c.$('searchInput');
+      if (search) row.style.display = !search.value || row.textContent.toLocaleLowerCase().indexOf(search.value.trim().toLocaleLowerCase()) >= 0 ? '' : 'none';
+      if (selection.getSelectedRow() !== row) selection.select(row);
+      else selection.update();
+      return row;
+    }
+
+    function removeCatalogRow(spec, selection, kind, row) {
+      var tbody = row.parentElement;
+      row.remove();
+      selection.clear();
+      if (tbody.querySelector('tr[data-id]')) return;
+      var columnCount = kind === 'familias' ? 2 : (kind === 'modelos' ? 4 : 3);
+      var messages = {
+        familias: 'No hay familias cargadas.',
+        marcas: 'No hay marcas cargadas.',
+        tipificaciones: 'No hay tipificaciones cargadas.',
+        modelos: 'No hay modelos cargados.',
+      };
+      var emptyRow = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = columnCount;
+      cell.className = 'td-vacio';
+      cell.textContent = messages[kind];
+      emptyRow.appendChild(cell);
+      tbody.appendChild(emptyRow);
+    }
+
     function initFamilias() {
       var spec = config.pages.familias;
       var page = c.$(spec.pageId);
@@ -178,7 +239,11 @@
         var row = selection.getSelectedRow();
         if (!row) return;
         abrirModalConfirmacion('Eliminar familia', 'Eliminar familia. ¿Desea continuar?', async function() {
-          try { await c.postJson(page.dataset.base.replace(/\/$/, '') + '/' + row.dataset.id + '/baja', {}); location.reload(); }
+          try {
+            await c.postJson(page.dataset.base.replace(/\/$/, '') + '/' + row.dataset.id + '/baja', {});
+            removeCatalogRow(spec, selection, 'familias', row);
+            c.toast('Familia eliminada correctamente', 'success');
+          }
           catch (e) { c.toast(e.message, 'error'); }
         }, false, false);
       });
@@ -191,9 +256,11 @@
         var url = id ? (page.dataset.base.replace(/\/$/, '') + '/' + id + '/actualizar') : page.dataset.crear;
         try {
           var res = await c.postJson(url, { nombre: c.$(spec.modal.fields.name).value });
-          c.persistSelection(spec.rowSelector, id ? Number(id) : (res?.data?.id ?? null));
+          var nombre = res?.data?.nombre || c.$(spec.modal.fields.name).value;
+          var rowId = id || res?.data?.id;
+          if (rowId != null) upsertCatalogRow(spec, selection, 'familias', rowId, { name: nombre }, openEdit);
           c.closeModal(modal);
-          location.reload();
+          c.toast(res?.message || (id ? 'Familia actualizada correctamente' : 'Familia creada correctamente'), 'success');
         } catch (err) { c.toast(err.message, 'error'); }
       });
     }
@@ -262,7 +329,11 @@
         var row = selection.getSelectedRow();
         if (!row) return;
         abrirModalConfirmacion('Eliminar marca', 'Eliminar marca. ¿Desea continuar?', async function() {
-          try { await c.postJson(page.dataset.base.replace(/\/$/, '') + '/' + row.dataset.id + '/baja', {}); location.reload(); }
+          try {
+            await c.postJson(page.dataset.base.replace(/\/$/, '') + '/' + row.dataset.id + '/baja', {});
+            removeCatalogRow(spec, selection, 'marcas', row);
+            c.toast('Marca eliminada correctamente', 'success');
+          }
           catch (e) { c.toast(e.message, 'error'); }
         }, false, false);
       });
@@ -274,12 +345,18 @@
         if (!ok) return;
         var payload = { nombre: c.$(spec.modal.fields.name).value };
         payload[config.params.family] = c.$(spec.modal.fields.family).value;
+        var familyName = optionLabel(spec.modal.fields.family);
         var url = id ? (page.dataset.base.replace(/\/$/, '') + '/' + id + '/actualizar') : page.dataset.crear;
         try {
           var res = await c.postJson(url, payload);
-          c.persistSelection(spec.rowSelector, id ? Number(id) : (res?.data?.id ?? null));
+          var rowId = id || res?.data?.id;
+          if (rowId != null) upsertCatalogRow(spec, selection, 'marcas', rowId, {
+            name: res?.data?.nombre || c.$(spec.modal.fields.name).value,
+            familyId: payload[config.params.family],
+            familyName: familyName,
+          }, openEdit);
           c.closeModal(modal);
-          location.reload();
+          c.toast(res?.message || (id ? 'Marca actualizada correctamente' : 'Marca creada correctamente'), 'success');
         } catch (err) { c.toast(err.message, 'error'); }
       });
     }
@@ -349,7 +426,11 @@
         var row = selection.getSelectedRow();
         if (!row) return;
         abrirModalConfirmacion('Eliminar tipificación', 'Eliminar tipificación. ¿Desea continuar?', async function() {
-          try { await c.postJson(page.dataset.base.replace(/\/$/, '') + '/' + row.dataset.id + '/baja', {}); location.reload(); }
+          try {
+            await c.postJson(page.dataset.base.replace(/\/$/, '') + '/' + row.dataset.id + '/baja', {});
+            removeCatalogRow(spec, selection, 'tipificaciones', row);
+            c.toast('Tipificación eliminada correctamente', 'success');
+          }
           catch (e) { c.toast(e.message, 'error'); }
         }, false, false);
       });
@@ -361,12 +442,18 @@
         if (!ok) return;
         var payload = { nombre: c.$(spec.modal.fields.name).value };
         payload[config.params.family] = c.$(spec.modal.fields.family).value;
+        var familyName = optionLabel(spec.modal.fields.family);
         var url = id ? (page.dataset.base.replace(/\/$/, '') + '/' + id + '/actualizar') : page.dataset.crear;
         try {
           var res = await c.postJson(url, payload);
-          c.persistSelection(spec.rowSelector, id ? Number(id) : (res?.data?.id ?? null));
+          var rowId = id || res?.data?.id;
+          if (rowId != null) upsertCatalogRow(spec, selection, 'tipificaciones', rowId, {
+            name: res?.data?.nombre || c.$(spec.modal.fields.name).value,
+            familyId: payload[config.params.family],
+            familyName: familyName,
+          }, openEdit);
           c.closeModal(modal);
-          location.reload();
+          c.toast(res?.message || (id ? 'Tipificación actualizada correctamente' : 'Tipificación creada correctamente'), 'success');
         } catch (err) { c.toast(err.message, 'error'); }
       });
     }
@@ -460,7 +547,11 @@
         var row = selection.getSelectedRow();
         if (!row) return;
         abrirModalConfirmacion('Eliminar modelo', 'Eliminar modelo. ¿Desea continuar?', async function() {
-          try { await c.postJson(page.dataset.base.replace(/\/$/, '') + '/' + row.dataset.id + '/baja', {}); location.reload(); }
+          try {
+            await c.postJson(page.dataset.base.replace(/\/$/, '') + '/' + row.dataset.id + '/baja', {});
+            removeCatalogRow(spec, selection, 'modelos', row);
+            c.toast('Modelo eliminado correctamente', 'success');
+          }
           catch (e) { c.toast(e.message, 'error'); }
         }, false, false);
       });
@@ -473,12 +564,21 @@
         var payload = { nombre: c.$(spec.modal.fields.name).value };
         payload[config.params.family] = c.$(spec.modal.fields.family).value;
         payload[config.params.brand] = c.$(spec.modal.fields.brand).value;
+        var familyName = optionLabel(spec.modal.fields.family);
+        var brandName = optionLabel(spec.modal.fields.brand);
         var url = id ? (page.dataset.base.replace(/\/$/, '') + '/' + id + '/actualizar') : page.dataset.crear;
         try {
           var res = await c.postJson(url, payload);
-          c.persistSelection(spec.rowSelector, id ? Number(id) : (res?.data?.id ?? null));
+          var rowId = id || res?.data?.id;
+          if (rowId != null) upsertCatalogRow(spec, selection, 'modelos', rowId, {
+            name: res?.data?.nombre || c.$(spec.modal.fields.name).value,
+            familyId: payload[config.params.family],
+            familyName: familyName,
+            brandId: payload[config.params.brand],
+            brandName: brandName,
+          }, openEdit);
           c.closeModal(modal);
-          location.reload();
+          c.toast(res?.message || (id ? 'Modelo actualizado correctamente' : 'Modelo creado correctamente'), 'success');
         } catch (err) { c.toast(err.message, 'error'); }
       });
     }

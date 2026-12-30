@@ -58,6 +58,7 @@ class ModeloController extends Controller
         $this->validarRelacionMarcaTipo((int) $data['idMarca'], (int) $data['idTipo']);
 
         $modelo = Modelo::crear($data);
+        $modelo->load(['marca', 'tipo']);
 
         $redirect = $request->input('redirect_to', route('modelos.index'));
 
@@ -66,7 +67,11 @@ class ModeloController extends Controller
                 'success' => true,
                 'message' => 'Modelo creado correctamente',
                 'id' => $modelo->idModelo,
-                'nombre' => $modelo->modelo
+                'nombre' => $modelo->modelo,
+                'idMarca' => $modelo->idMarca,
+                'idTipo' => $modelo->idTipo,
+                'marca' => $modelo->marca->marca ?? '',
+                'tipo' => $modelo->tipo->nombreTipo ?? '',
             ]);
         }
 
@@ -97,6 +102,20 @@ class ModeloController extends Controller
 
         $modelo->actualizar($data);
 
+        if ($request->ajax() || $request->wantsJson()) {
+            $modelo->refresh()->load(['marca', 'tipo']);
+            return response()->json([
+                'success' => true,
+                'message' => 'Modelo actualizado correctamente',
+                'id' => $modelo->idModelo,
+                'nombre' => $modelo->modelo,
+                'idMarca' => $modelo->idMarca,
+                'idTipo' => $modelo->idTipo,
+                'marca' => $modelo->marca->marca ?? '',
+                'tipo' => $modelo->tipo->nombreTipo ?? '',
+            ]);
+        }
+
         return redirect()->route('modelos.index')
             ->with('success', 'Modelo actualizado correctamente');
     }
@@ -106,8 +125,21 @@ class ModeloController extends Controller
         try {
             $modelo->delete();
         } catch (\Throwable $e) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No se puede eliminar el modelo porque tiene registros asociados',
+                ], 422);
+            }
             return redirect()->route('modelos.index')
                 ->with('error', 'No se puede eliminar el modelo porque tiene registros asociados');
+        }
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Modelo eliminado correctamente',
+                'id' => $modelo->idModelo,
+            ]);
         }
         return redirect()->route('modelos.index')
             ->with('success', 'Modelo eliminado correctamente');

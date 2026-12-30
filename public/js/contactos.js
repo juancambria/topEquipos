@@ -151,14 +151,23 @@
                         return;
                     }
 
-                    mostrarToast(data.message || 'Operación completada', 'success');
-                    if (esCrear && data.id != null && typeof CrudCommon.setPersistedSelection === 'function') {
-                        CrudCommon.setPersistedSelection('table[id^="tablaContactos"] tbody tr[data-id]', data.id);
+                    if (!data.success || !data.contacto) {
+                        mostrarToast(data.message || data.error || 'Error en el servidor', 'error');
+                        return;
                     }
+                    var row = actualizarFilaContacto(data.contacto, esCrear);
+                    if (!row) {
+                        mostrarToast('No se pudo actualizar la fila del contacto', 'error');
+                        return;
+                    }
+                    if (esCrear || seleccion.getSelectedRow() !== row) {
+                        seleccion.clear();
+                        seleccion.select(row);
+                    } else {
+                        seleccion.update();
+                    }
+                    mostrarToast(data.message || 'Operación completada', 'success');
                     forceCerrarModalContacto();
-                    ejecutarTrasToastVisible(function() {
-                        location.reload();
-                    });
 
                 } catch (error) {
                     console.error('Fetch error:', error);
@@ -265,6 +274,62 @@
         },
     });
 
+    function actualizarFilaContacto(data, crear) {
+        var tabla = getTablaContactos();
+        var tbody = tabla && tabla.querySelector('tbody');
+        if (!tbody) return null;
+        var row = Array.from(tbody.querySelectorAll('tr[data-id]')).find(function(candidate) {
+            return String(candidate.dataset.id) === String(data.id);
+        });
+        if (!row && crear) {
+            tbody.querySelector('.td-vacio')?.closest('tr')?.remove();
+            row = document.createElement('tr');
+            var fields = tabla.id === 'tablaContactosGeneral'
+                ? ['id', 'nombre', 'telefono', 'mail', 'cargo', 'proveedor', 'observacion']
+                : ['nombre', 'telefono', 'mail', 'cargo', 'observacion'];
+            fields.forEach(function(field) {
+                var cell = document.createElement('td');
+                cell.dataset.field = field;
+                row.appendChild(cell);
+            });
+            row.addEventListener('click', function() { seleccion.select(row); });
+            row.addEventListener('dblclick', function() {
+                abrirModalContacto('editar', row.dataset.id, row.dataset.nombre, row.dataset.telefono, row.dataset.mail, row.dataset.observacion, row.dataset.cargo, row.dataset.idProveedor);
+            });
+            tbody.appendChild(row);
+        }
+        if (!row) return null;
+
+        row.dataset.id = data.id;
+        row.dataset.nombre = data.nombre || '';
+        row.dataset.telefono = data.telefono || '';
+        row.dataset.mail = data.mail || '';
+        row.dataset.observacion = data.observacion || '';
+        row.dataset.cargo = data.cargo || '';
+        row.dataset.idProveedor = data.idProveedor || '';
+        var values = {
+            id: data.id,
+            nombre: data.nombre,
+            telefono: data.telefono || '—',
+            mail: data.mail || '—',
+            cargo: data.cargo || '—',
+            proveedor: data.proveedor || '—',
+            observacion: data.observacion || '—',
+        };
+        Object.keys(values).forEach(function(field) {
+            var cell = row.querySelector('[data-field="' + field + '"]');
+            if (cell) cell.textContent = values[field];
+        });
+
+        var contextId = document.querySelector('.page-container')?.dataset.contextIdProveedor;
+        if (contextId && String(data.idProveedor) !== String(contextId)) {
+            row.remove();
+            seleccion.clear();
+            return null;
+        }
+        return row;
+    }
+
     if (btnEditar) {
         btnEditar.addEventListener('click', function() {
             var row = seleccion.getSelectedRow();
@@ -283,7 +348,7 @@
                 'Eliminar contacto',
                 'Estás por eliminar el contacto "' + row.dataset.nombre + '". ¿Desea continuar?',
                 function() {
-                    // Eliminar contacto con AJAX + refresh tabla
+                    // Eliminar contacto con AJAX.
                     fetch('/contactos/' + row.dataset.id + '/baja', {
                         method: 'DELETE',
                         headers: {
@@ -295,10 +360,16 @@
                     .then(response => response.json())
                     .then(data => {
                         if (data.success) {
+                            row.remove();
+                            seleccion.clear();
+                            var tbody = getTablaContactos()?.querySelector('tbody');
+                            if (tbody && !tbody.querySelector('tr[data-id]')) {
+                                var emptyRow = document.createElement('tr');
+                                var colspan = getTablaContactos().id === 'tablaContactosGeneral' ? 7 : 5;
+                                emptyRow.innerHTML = '<td colspan="' + colspan + '" class="td-vacio">No hay contactos.</td>';
+                                tbody.appendChild(emptyRow);
+                            }
                             mostrarToast(data.message, 'success');
-                            ejecutarTrasToastVisible(function() {
-                                location.reload();
-                            });
                         } else {
                             mostrarToast(data.error || 'Error desconocido', 'error');
                         }

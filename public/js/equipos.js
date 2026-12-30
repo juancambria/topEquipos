@@ -173,7 +173,7 @@
     // Estas funciones deben estar disponibles antes de ser usadas
     // ============================================================
     
-window.cerrarModalMarca = function() {
+    window.cerrarModalMarca = function() {
         confirmarOCerrarEntidad('marca', 'modalMarca', 'Cerrar marca');
     };
 
@@ -273,79 +273,79 @@ window.cerrarModalMarca = function() {
     };
 
 
-    window.abrirModalModelo = function(mode, id, modelo, idMarca, idTipo) {
-        // Cerrar cualquier otro modal de entidad primero
-        window.cerrarModalMarca();
-        window.cerrarModalUbicacion();
-        window.cerrarModalSector();
-        window.cerrarModalTipo();
-        
-        // Ocultar overlay del modal de equipo si existe
-        var overlayEquipo = document.getElementById('modalEquipo');
-        if (overlayEquipo && overlayEquipo.classList.contains('show')) {
-            overlayEquipo.style.display = 'none';
-            window.overlayEquipoOculto = true;
-        }
-        
-        var modal = document.getElementById('modalModelo');
-        var form = document.getElementById('formModelo');
-        var titulo = document.getElementById('modalModeloTitulo');
-        var inputModelo = document.getElementById('modeloNombre');
-        var selectMarca = document.getElementById('modeloIdMarca');
-        var selectTipo = document.getElementById('modeloIdTipo');
-        var submitBtn = document.getElementById('modalModeloSubmit');
-        
-        if (!modal || !form) {
-            console.error('No se encontró el modal o formulario de modelo');
-            return;
-        }
-        
-        if (mode === 'crear') {
-            titulo.textContent = 'Nuevo Modelo';
-            form.reset();
-            var contextoModelo = obtenerContextoModeloDesdeEquipo();
-            var idTipoActual = contextoModelo.idTipo || '';
-            var idMarcaActual = contextoModelo.idMarca || '';
-            cargarTiposEnSelectModelo(idMarcaActual || '', idTipoActual || '');
-            cargarMarcasEnSelectModelo(idTipoActual || '', idMarcaActual || '');
-            if (inputModelo) inputModelo.value = '';
-            submitBtn.textContent = 'Guardar';
-            window.__modalEntidadState.modelo = {
-                editMode: false,
-                hasChanges: false,
-                original: {
-                    modelo: '',
-                    idMarca: String(idMarcaActual || ''),
-                    idTipo: String(idTipoActual || '')
-                },
-                saving: false
-            };
-        } else {
-            titulo.textContent = 'Editar Modelo';
-            cargarTiposEnSelectModelo(idMarca || '', idTipo || '');
-            cargarMarcasEnSelectModelo(idTipo || '', idMarca || '');
-            if (inputModelo) inputModelo.value = modelo || '';
-            submitBtn.textContent = 'Guardar';
-            window.__modalEntidadState.modelo = {
-                editMode: true,
-                hasChanges: false,
-                original: {
-                    modelo: modelo || '',
-                    idMarca: String(idMarca || ''),
-                    idTipo: String(idTipo || '')
-                },
-                saving: false
-            };
-        }
-        setTimeout(actualizarDirtyModeloEquipo, 0);
-        
-        modal.setAttribute('aria-hidden', 'false');
-        modal.classList.add('show');
-        modal.style.display = 'block';
-        modal.style.zIndex = '130000';
-        modal.style.visibility = 'visible';
-        modal.style.opacity = '1';
-    };
+        window.abrirModalModelo = function(mode, id, modelo, idMarca, idTipo) {
+            // Cerrar cualquier otro modal de entidad primero
+            window.cerrarModalMarca();
+            window.cerrarModalUbicacion();
+            window.cerrarModalSector();
+            window.cerrarModalTipo();
+            
+            // Ocultar overlay del modal de equipo si existe
+            var overlayEquipo = document.getElementById('modalEquipo');
+            if (overlayEquipo && overlayEquipo.classList.contains('show')) {
+                overlayEquipo.style.display = 'none';
+                window.overlayEquipoOculto = true;
+            }
+            
+            var modal = document.getElementById('modalModelo');
+            var form = document.getElementById('formModelo');
+            var titulo = document.getElementById('modalModeloTitulo');
+            var inputModelo = document.getElementById('modeloNombre');
+            var selectMarca = document.getElementById('modeloIdMarca');
+            var selectTipo = document.getElementById('modeloIdTipo');
+            var submitBtn = document.getElementById('modalModeloSubmit');
+            
+            if (!modal || !form) {
+                console.error('No se encontró el modal o formulario de modelo');
+                return;
+            }
+            
+            if (mode === 'crear') {
+                titulo.textContent = 'Nuevo Modelo';
+                form.reset();
+                var contextoModelo = obtenerContextoModeloDesdeEquipo();
+                var idTipoActual = contextoModelo.idTipo || '';
+                var idMarcaActual = contextoModelo.idMarca || '';
+                cargarTiposEnSelectModelo(idMarcaActual || '', idTipoActual || '');
+                cargarMarcasEnSelectModelo(idTipoActual || '', idMarcaActual || '');
+                if (inputModelo) inputModelo.value = '';
+                submitBtn.textContent = 'Guardar';
+                window.__modalEntidadState.modelo = {
+                    editMode: false,
+                    hasChanges: false,
+                    original: {
+                        modelo: '',
+                        idMarca: String(idMarcaActual || ''),
+                        idTipo: String(idTipoActual || '')
+                    },
+                    saving: false
+                };
+            } else {
+                titulo.textContent = 'Editar Modelo';
+                cargarTiposEnSelectModelo(idMarca || '', idTipo || '');
+                cargarMarcasEnSelectModelo(idTipo || '', idMarca || '');
+                if (inputModelo) inputModelo.value = modelo || '';
+                submitBtn.textContent = 'Guardar';
+                window.__modalEntidadState.modelo = {
+                    editMode: true,
+                    hasChanges: false,
+                    original: {
+                        modelo: modelo || '',
+                        idMarca: String(idMarca || ''),
+                        idTipo: String(idTipo || '')
+                    },
+                    saving: false
+                };
+            }
+            setTimeout(actualizarDirtyModeloEquipo, 0);
+            
+            modal.setAttribute('aria-hidden', 'false');
+            modal.classList.add('show');
+            modal.style.display = 'block';
+            modal.style.zIndex = '130000';
+            modal.style.visibility = 'visible';
+            modal.style.opacity = '1';
+        };
     }
 
     // Función para cargar marcas en el select del modal de modelo
@@ -666,6 +666,7 @@ window.cerrarModalMarca = function() {
     var inputAtributoEquipoNombre = document.getElementById('equipoNuevoAtributoNombre');
     var modalOpcionAtributoEquipo = document.getElementById('modalOpcionAtributoEquipo');
     var formOpcionAtributoEquipo = document.getElementById('formOpcionAtributoEquipo');
+    var tituloModalOpcionAtributoEquipo = document.getElementById('modalOpcionAtributoEquipoTitulo');
     var inputOpcionAtributoEquipoId = document.getElementById('equipoOpcionAtributoId');
     var inputOpcionAtributoEquipoNombre = document.getElementById('equipoOpcionAtributoNombre');
     var inputNuevaOpcionAtributoValor = document.getElementById('equipoNuevaOpcionAtributoValor');
@@ -714,6 +715,49 @@ window.cerrarModalMarca = function() {
             .replace('__TIPO__', String(idTipo))
             .replace('__ATTR__', String(idAtributo));
     }
+
+    function obtenerSiguienteIdEquipo(qrGrande, qrPequeno) {
+        var grande = qrGrande === undefined ? true : Boolean(qrGrande);
+        var pequeno = qrPequeno === undefined ? true : Boolean(qrPequeno);
+        var url = new URL('/equipos/siguiente-id', window.location.origin);
+        url.searchParams.set('qr_grande', grande ? '1' : '0');
+        url.searchParams.set('qr_pequeno', pequeno ? '1' : '0');
+        return fetch(url.toString(), {
+            headers: CrudCommon.jsonHeaders({ 'X-Requested-With': 'XMLHttpRequest' }),
+        })
+            .then(function (response) {
+                if (!response.ok) throw new Error('No se pudo obtener el siguiente ID');
+                return response.json();
+            })
+            .then(function (data) {
+                var id = Number(data && data.id);
+                if (!Number.isFinite(id) || id <= 0) throw new Error('ID inválido');
+                return Math.trunc(id);
+            });
+    }
+
+    function refrescarIdVisualEquipo(inputId, qrGrandeId, qrPequenoId) {
+        var input = document.getElementById(inputId);
+        if (!input) return;
+        var grandeInput = document.getElementById(qrGrandeId || 'equipoQrGrande');
+        var pequenoInput = document.getElementById(qrPequenoId || 'equipoQrPequeno');
+        input.value = 'Cargando...';
+        obtenerSiguienteIdEquipo(grandeInput ? grandeInput.checked : true, pequenoInput ? pequenoInput.checked : true)
+            .then(function (id) {
+                input.value = String(id);
+            })
+            .catch(function () {
+                input.value = '—';
+            });
+    }
+
+    window.obtenerSiguienteIdEquipoVisual = obtenerSiguienteIdEquipo;
+
+    ['equipoQrGrande', 'equipoQrPequeno'].forEach(function (id) {
+        getEl(id)?.addEventListener('change', function () {
+            refrescarIdVisualEquipo('equipoIdVisual');
+        });
+    });
 
     function cerrarModalConOverlay(modalId) {
         var modal = document.getElementById(modalId);
@@ -802,6 +846,12 @@ window.cerrarModalMarca = function() {
         }
         if (inputOpcionAtributoEquipoNombre) {
             inputOpcionAtributoEquipoNombre.value = String(nombreAtributo || '');
+        }
+        if (tituloModalOpcionAtributoEquipo) {
+            var nombreLimpio = String(nombreAtributo || '').trim();
+            tituloModalOpcionAtributoEquipo.textContent = nombreLimpio
+                ? 'Nuevo valor para "' + nombreLimpio + '"'
+                : 'Nuevo valor para atributo';
         }
         if (inputNuevaOpcionAtributoValor) {
             inputNuevaOpcionAtributoValor.value = '';
@@ -932,30 +982,23 @@ window.cerrarModalMarca = function() {
 
     function formatPrecioPanelEquipo(v) {
         if (v === '' || v == null) return '—';
-        var n = Number(String(v).replace(',', '.'));
+        var n = typeof window.parseMoneyInput === 'function'
+            ? window.parseMoneyInput(v)
+            : Number(String(v).replace(',', '.'));
         if (!isFinite(n)) return '$ ' + String(v);
-        return '$ ' + n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return '$ ' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
     var equipoPanelFacturaProveedorId = '';
     var equipoPanelFacturaProveedorNombre = '';
     var equipoPanelFacturaFecha = '';
     var equipoPanelFacturaPrecio = '';
-    var equipoMostrarPanelFactura = false;
 
     function refreshEquipoPanelFacturaMain() {
         var panel = document.getElementById('equipoPanelFactura');
         if (!panel) return;
-        if (!equipoMostrarPanelFactura) {
-            panel.hidden = true;
-            return;
-        }
         var numInp = getEl('equipoNumeroFactura');
         var num = numInp && numInp.value ? String(numInp.value).trim() : '';
-        if (!num) {
-            panel.hidden = true;
-            return;
-        }
         panel.hidden = false;
         var fechaDd = getEl('equipoPanelFacturaFecha');
         if (fechaDd) fechaDd.textContent = equipoPanelFacturaFecha ? formatDateAr(equipoPanelFacturaFecha) : '—';
@@ -996,6 +1039,19 @@ window.cerrarModalMarca = function() {
     var equipoHasChanges = false;
     var equipoEditMode = false;
     var equipoIsSubmitting = false;
+    var equipoEdicionIdActual = null;
+    var precioEquipoInput = getEl('equipoPrecio');
+    if (precioEquipoInput && precioEquipoInput.dataset.equiposMoneyBound !== '1') {
+        precioEquipoInput.dataset.equiposMoneyBound = '1';
+        var formatPrecioEquipoInput = function() {
+            if (typeof window.formatMoneyInput === 'function') {
+                window.formatMoneyInput(precioEquipoInput);
+            }
+        };
+        precioEquipoInput.addEventListener('input', formatPrecioEquipoInput);
+        precioEquipoInput.addEventListener('change', formatPrecioEquipoInput);
+        formatPrecioEquipoInput();
+    }
 
     function leerEstadoEquipo() {
         return {
@@ -1006,6 +1062,7 @@ window.cerrarModalMarca = function() {
             idModelo: getEl('equipoIdModelo') ? getEl('equipoIdModelo').value : '',
             ubicacionId: getEl('equipoUbicacionId') ? getEl('equipoUbicacionId').value : '',
             sectorId: getEl('equipoSectorId') ? getEl('equipoSectorId').value : '',
+            puestoId: getEl('equipoPuestoId') ? getEl('equipoPuestoId').value : '',
             vtoGarantia: getEl('equipoVtoGarantia') ? getEl('equipoVtoGarantia').value : '',
             precio: getEl('equipoPrecio') ? getEl('equipoPrecio').value : '',
             informaSeguro: getEl('equipoInformaSeguro') ? (getEl('equipoInformaSeguro').checked ? '1' : '0') : '0',
@@ -1031,6 +1088,10 @@ window.cerrarModalMarca = function() {
     }
 
     function normalizePrecioEquipo(raw) {
+        if (typeof window.parseMoneyInput === 'function') {
+            var parsed = window.parseMoneyInput(raw);
+            return parsed == null ? '' : String(parsed);
+        }
         var value = String(raw || '').trim();
         if (!value) return '';
         var normalized = Number(value.replace(',', '.'));
@@ -1063,6 +1124,7 @@ window.cerrarModalMarca = function() {
             actual.idModelo ||
             actual.ubicacionId ||
             actual.sectorId ||
+            actual.puestoId ||
             (actual.vtoGarantia || '').trim() ||
             (actual.precio || '').trim() ||
             actual.imagenNueva === '1'
@@ -1170,7 +1232,9 @@ form.addEventListener('submit', async function(e) {
                     }
                     return;
                 }
-                var precioValue = Number(precioRaw.replace(',', '.'));
+                var precioValue = typeof window.parseMoneyInput === 'function'
+                    ? window.parseMoneyInput(precioRaw)
+                    : Number(precioRaw.replace(',', '.'));
                 if (!isFinite(precioValue) || precioValue <= 0) {
                     toast('El precio del equipo debe ser mayor a $ 0,00', 'warning');
                     if (precioInput) {
@@ -1190,6 +1254,13 @@ form.addEventListener('submit', async function(e) {
                 function() {
                     equipoIsSubmitting = true;
                     updateGarantiaEquipoDesdeDias();
+                    var precioEquipoInput = getEl('equipoPrecio');
+                    if (precioEquipoInput && typeof window.normalizeMoneyInputValue === 'function') {
+                        precioEquipoInput.value = window.normalizeMoneyInputValue(
+                            precioEquipoInput.value,
+                            Number(precioEquipoInput.dataset.moneyDecimals)
+                        );
+                    }
                     if (form.action.endsWith('/crear')) {
                         try {
                             var serieNueva = String(getEl('equipoSerie')?.value || '').trim();
@@ -1237,30 +1308,24 @@ form.addEventListener('submit', async function(e) {
                                     }
                                     return { success: false, message: msg };
                                 }
-                                if (!data || typeof data !== 'object') {
-                                    return { success: true, message: 'Actualizado correctamente' };
-                                }
-                                if (typeof data.success === 'undefined') {
-                                    return { success: true, message: data.message || 'Actualizado correctamente' };
+                                if (!data || typeof data !== 'object' || !data.equipo) {
+                                    return {
+                                        success: false,
+                                        message: 'El servidor no devolvió los datos actualizados del equipo.',
+                                    };
                                 }
                                 return data;
                             });
                         })
                         .then(function(data) {
                             if (data._legacyNonJsonOk) {
-                                mostrarToast('Operación completada', 'success');
-                                forceCerrarModalEquipo();
-                                ejecutarTrasToastVisible(function() {
-                                    location.reload();
-                                });
+                                mostrarToast('No se pudo actualizar la fila sin recargar. Volvé a intentar.', 'error');
                                 return;
                             }
                             if (data.success) {
+                                actualizarFilaEquipo(equipoEdicionIdActual, data.equipo);
                                 mostrarToast(data.message || 'Actualizado correctamente', 'success');
                                 forceCerrarModalEquipo();
-                                ejecutarTrasToastVisible(function() {
-                                    location.reload();
-                                });
                             } else {
                                 mostrarToast(data.message || 'Error desconocido', 'error');
                             }
@@ -1279,6 +1344,54 @@ form.addEventListener('submit', async function(e) {
             );
         });
     }
+
+    function actualizarFilaEquipo(id, equipo) {
+        var row = Array.from(document.querySelectorAll('#tablaEquipos tbody tr[data-id]'))
+            .find(function(candidate) {
+                return String(candidate.dataset.id || '') === String(id || '');
+            });
+        if (!row) {
+            mostrarToast('El equipo se guardó, pero no se encontró su fila para actualizarla.', 'warning');
+            return;
+        }
+
+        var setData = function(key, value) {
+            row.dataset[key] = value == null ? '' : String(value);
+        };
+        [
+            'serie', 'idTipo', 'idMarca', 'idModelo', 'idProveedor',
+            'ubicacionId', 'sectorId', 'puestoId', 'numeroFactura',
+            'observacion', 'vtoGarantia', 'fechaInicioGarantia', 'precio',
+            'informaSeguro', 'imagen', 'imagenUrl',
+        ].forEach(function(key) {
+            setData(key, equipo[key]);
+        });
+        setData('proveedorNombre', equipo.proveedor === '—' ? '' : equipo.proveedor);
+        setData('atributosValores', JSON.stringify(equipo.atributosValores || {}));
+
+        var fields = {
+            id: equipo.id,
+            serie: equipo.serie,
+            tipo: equipo.tipo,
+            marca: equipo.marca,
+            modelo: equipo.modelo,
+            proveedor: equipo.proveedor,
+            'numero-factura': equipo.numeroFactura || '—',
+            ubicacion: equipo.ubicacion,
+            sector: equipo.sector,
+            puesto: equipo.puesto,
+        };
+        Object.keys(fields).forEach(function(field) {
+            var cell = row.querySelector('[data-field="' + field + '"]');
+            if (cell) cell.textContent = fields[field] || '—';
+        });
+
+        selectedRow = row;
+        selectedEquipoId = String(equipo.id);
+        selectedEquipoSerie = equipo.serie;
+        actualizarSeleccion();
+    }
+
     function addDaysToISO(baseIso, days) {
         var d = toDateSafe(baseIso);
         if (!d) return '';
@@ -1309,8 +1422,16 @@ form.addEventListener('submit', async function(e) {
             baseEl.value = new Date().toISOString().slice(0, 10);
         }
         var raw = String(diasEl.value || '').replace(/\D/g, '').slice(0, 3);
-        var dias = raw === '' ? 0 : parseInt(raw, 10);
         diasEl.value = raw;
+
+        // Si no hay días cargados, no se define garantía y no debe marcar cambios.
+        if (raw === '') {
+            vtoEl.value = '';
+            previewEl.textContent = '(vence: —)';
+            return;
+        }
+
+        var dias = parseInt(raw, 10);
         var vto = addDaysToISO(baseEl.value, dias);
         vtoEl.value = vto;
         previewEl.textContent = '(vence: ' + formatDateAr(vto) + ')';
@@ -1475,6 +1596,24 @@ function setGarantiaEquipo(baseIso, vtoIso) {
     initBuscadorSelect('buscarEquipoModelo', 'equipoIdModelo');
     initBuscadorSelect('buscarEquipoUbicacion', 'equipoUbicacionId');
     initBuscadorSelect('buscarEquipoSector', 'equipoSectorId');
+    initBuscadorSelect('buscarEquipoPuesto', 'equipoPuestoId');
+
+    var selectUbicacionEquipo = getEl('equipoUbicacionId');
+    if (selectUbicacionEquipo && selectUbicacionEquipo.dataset.puestosBound !== '1') {
+        selectUbicacionEquipo.dataset.puestosBound = '1';
+        selectUbicacionEquipo.addEventListener('change', function() {
+            recargarSelectSectores(this.value, '', '');
+            actualizarEstadoSubmitEquipo();
+        });
+    }
+    var selectSectorEquipo = getEl('equipoSectorId');
+    if (selectSectorEquipo && selectSectorEquipo.dataset.puestosBound !== '1') {
+        selectSectorEquipo.dataset.puestosBound = '1';
+        selectSectorEquipo.addEventListener('change', function() {
+            recargarSelectPuestos(getEl('equipoUbicacionId') ? getEl('equipoUbicacionId').value : '', this.value, '');
+            actualizarEstadoSubmitEquipo();
+        });
+    }
 
     var garantiaDiasInput = getEl('equipoGarantiaDias');
     if (garantiaDiasInput && garantiaDiasInput.dataset.equiposBound !== '1') {
@@ -1592,8 +1731,13 @@ function setGarantiaEquipo(baseIso, vtoIso) {
         }
         
         if (mode === 'crear' || !dataset) {
+            equipoEdicionIdActual = null;
             titulo.textContent = 'Nuevo Equipo';
             form.action = '/equipos/crear';
+            if (getEl('equipoQrOpciones')) getEl('equipoQrOpciones').hidden = false;
+            if (getEl('equipoQrGrande')) getEl('equipoQrGrande').checked = true;
+            if (getEl('equipoQrPequeno')) getEl('equipoQrPequeno').checked = true;
+            refrescarIdVisualEquipo('equipoIdVisual');
             getEl('equipoSerie').value = '';
             getEl('equipoObservacion').value = '';
             getEl('equipoIdTipo').value = '';
@@ -1602,16 +1746,21 @@ function setGarantiaEquipo(baseIso, vtoIso) {
             getEl('equipoIdModelo').innerHTML = '<option value="">— Seleccionar modelo —</option>';
             getEl('equipoUbicacionId').value = '';
             getEl('equipoSectorId').value = '';
+            if (getEl('equipoPuestoId')) getEl('equipoPuestoId').value = '';
+            recargarSelectPuestos('', '', '');
             getEl('equipoVtoGarantia').value = '';
             if (getEl('equipoInformaSeguro')) getEl('equipoInformaSeguro').checked = true;
             setGarantiaEquipo(new Date().toISOString().slice(0, 10), '');
             getEl('equipoPrecio').value = '';
+            if (getEl('equipoPrecioUsd')) {
+                getEl('equipoPrecioUsd').value = '';
+            }
             if (getEl('equipoNumeroFactura')) getEl('equipoNumeroFactura').value = '';
             equipoPanelFacturaProveedorId = '';
             equipoPanelFacturaProveedorNombre = '';
             equipoPanelFacturaFecha = '';
             equipoPanelFacturaPrecio = '';
-            equipoMostrarPanelFactura = false;
+            refreshEquipoPanelFacturaMain();
             // Resetear imagen
             imagenInput.value = '';
             previewImgTag.src = '';
@@ -1624,16 +1773,14 @@ function setGarantiaEquipo(baseIso, vtoIso) {
             equipoHasChanges = false;
             equipoEditMode = false;
             equipoIsSubmitting = false;
-            // Asegurar que el selector de sectores se actualiza según ubicación (vista equipos y factura)
-            document.getElementById('equipoUbicacionId')?.addEventListener('change', function() {
-                recargarSelectSectores(this.value, '');
-            });
-            document.getElementById('equipoFacturaUbicacionId')?.addEventListener('change', function() {
-                recargarSelectSectores(this.value, '');
-            });
+            // Asegurar estado limpio de sector/puesto
+            recargarSelectSectores('', '', '');
         } else {
             titulo.textContent = 'Editar Equipo';
+            equipoEdicionIdActual = dataset.id || null;
+            if (getEl('equipoQrOpciones')) getEl('equipoQrOpciones').hidden = true;
             form.action = '/equipos/' + (dataset.id || '') + '/actualizar';
+            if (getEl('equipoIdVisual')) getEl('equipoIdVisual').value = String(dataset.id || '—');
             getEl('equipoSerie').value = dataset.serie || '';
             getEl('equipoObservacion').value = dataset.observacion || '';
             getEl('equipoIdTipo').value = dataset.idTipo || '';
@@ -1642,6 +1789,12 @@ function setGarantiaEquipo(baseIso, vtoIso) {
             var idModeloEdit = dataset.idModelo || '';
             var atributosValoresEdit = parseJsonObjectSafe(dataset.atributosValores || '{}');
             getEl('equipoPrecio').value = dataset.precio || '';
+            if (typeof window.formatMoneyInput === 'function') {
+                window.formatMoneyInput(getEl('equipoPrecio'));
+            }
+            if (typeof window.syncPrecioDolarDesdePesos === 'function') {
+                window.syncPrecioDolarDesdePesos('equipoPrecio', 'equipoPrecioUsd', 'equipoPrecioCotizacion');
+            }
             getEl('equipoVtoGarantia').value = dataset.vtoGarantia || '';
             getEl('equipoNumeroFactura').value = dataset.numeroFactura || '';
             equipoPanelFacturaProveedorId = dataset.facturaProveedorId || '';
@@ -1651,13 +1804,6 @@ function setGarantiaEquipo(baseIso, vtoIso) {
             }
             equipoPanelFacturaFecha = dataset.facturaFecha || '';
             equipoPanelFacturaPrecio = dataset.facturaPrecioEquipo || dataset.precio || '';
-            var numeroFacturaEdit = String(dataset.numeroFactura || '').trim();
-            var idEquipoEdit = String(dataset.id || '').trim();
-            var idProveedorEdit = String(dataset.idProveedor || '').trim();
-            // No mostrar el panel para registros heredados con numeroFactura = ID.
-            equipoMostrarPanelFactura = Boolean(
-                numeroFacturaEdit && (numeroFacturaEdit !== idEquipoEdit || idProveedorEdit)
-            );
             var baseGarantia = dataset.fechaInicioGarantia || new Date().toISOString().slice(0, 10);
             setGarantiaEquipo(baseGarantia, dataset.vtoGarantia || '');
             var informaCheckbox = getEl('equipoInformaSeguro');
@@ -1666,16 +1812,18 @@ function setGarantiaEquipo(baseIso, vtoIso) {
             }
             var idUbicacionEquipo = dataset.ubicacionId || '';
             var idSectorEquipo = dataset.sectorId || '';
+            var idPuestoEquipo = dataset.puestoId || '';
             getEl('equipoUbicacionId').value = idUbicacionEquipo;
             getEl('equipoSectorId').value = idSectorEquipo;
-            recargarSelectSectores(idUbicacionEquipo, idSectorEquipo);
+            if (getEl('equipoPuestoId')) getEl('equipoPuestoId').value = idPuestoEquipo;
+            recargarSelectSectores(idUbicacionEquipo, idSectorEquipo, idPuestoEquipo);
             refreshEquipoPanelFacturaMain();
 
             // Manejar imagen
             var imagenUrl = dataset.imagen || '';
-            if (imagenUrl) {
-                // Prepend /storage/ para acceder correctamente a las imágenes almacenadas
-                previewImgTag.src = '/storage/' + imagenUrl;
+            var imagenPublicUrl = dataset.imagenUrl || '';
+            if (imagenUrl && imagenPublicUrl) {
+                previewImgTag.src = imagenPublicUrl;
                 previewImagen.classList.add('has-image');
                 previewPlaceholder.style.display = 'none';
                 btnEliminarImagen.style.display = 'flex';
@@ -1697,6 +1845,7 @@ function setGarantiaEquipo(baseIso, vtoIso) {
                 idModelo: String(dataset.idModelo || ''),
                 ubicacionId: String(idUbicacionEquipo || ''),
                 sectorId: String(idSectorEquipo || ''),
+                puestoId: String(idPuestoEquipo || ''),
                 vtoGarantia: dataset.vtoGarantia || '',
                 precio: dataset.precio || '',
                 informaSeguro: dataset.informaSeguro === '1' || dataset.informaSeguro === 'true' ? '1' : '0',
@@ -1722,6 +1871,9 @@ function setGarantiaEquipo(baseIso, vtoIso) {
         }
         if (mode === 'crear' || !dataset) {
             refreshEquipoPanelFacturaMain();
+            if (typeof window.syncPrecioDolarDesdePesos === 'function') {
+                window.syncPrecioDolarDesdePesos('equipoPrecio', 'equipoPrecioUsd', 'equipoPrecioCotizacion');
+            }
         }
         if (!(equipoEditMode && dataset)) {
             actualizarEstadoSubmitEquipo();
@@ -1917,6 +2069,7 @@ function forceCerrarModalEquipo() {
         'equipoIdModelo',
         'equipoUbicacionId',
         'equipoSectorId',
+        'equipoPuestoId',
         'equipoGarantiaDias',
         'equipoPrecio',
         'equipoVtoGarantia',
@@ -2418,7 +2571,7 @@ btnBajaEquipo.addEventListener('click', function() {
     }
 
     // Función para recargar el select de sectores
-    function recargarSelectSectores(idUbicacion, idSeleccionar) {
+    function recargarSelectSectores(idUbicacion, idSeleccionar, idPuestoSeleccionar) {
         var selects = [
             document.getElementById('equipoSectorId'),
             document.getElementById('equipoFacturaSectorId')
@@ -2429,6 +2582,7 @@ btnBajaEquipo.addEventListener('click', function() {
                 if (!select) return;
                 select.innerHTML = '<option value="">— Sin especificar —</option>';
             });
+            recargarSelectPuestos('', '', '');
         }
 
         function fill(sectores) {
@@ -2452,6 +2606,8 @@ btnBajaEquipo.addEventListener('click', function() {
                     select.value = selectedValue;
                 }
             });
+            var sectorActivo = idSeleccionar || (document.getElementById('equipoSectorId') ? document.getElementById('equipoSectorId').value : '');
+            recargarSelectPuestos(idUbicacion, sectorActivo, idPuestoSeleccionar || '');
         }
 
         function filtrarPorUbicacion(sectores) {
@@ -2512,6 +2668,55 @@ btnBajaEquipo.addEventListener('click', function() {
         }
 
         tryNext();
+    }
+
+    function recargarSelectPuestos(idUbicacion, idSector, idSeleccionar) {
+        var select = document.getElementById('equipoPuestoId');
+        var hint = document.getElementById('equipoPuestoHint');
+        if (!select) return;
+
+        function setState(message, required) {
+            if (hint) hint.textContent = message;
+            select.required = !!required;
+        }
+
+        select.innerHTML = '<option value="">— Sin especificar —</option>';
+        select.disabled = true;
+        select.value = '';
+        setState('Seleccione ubicación y sector para ver puestos.', false);
+
+        if (!idUbicacion || !idSector) {
+            return;
+        }
+
+        fetch('/api/puestos/ubicacion/' + encodeURIComponent(idUbicacion) + '/sector/' + encodeURIComponent(idSector), {
+            headers: CrudCommon.jsonHeaders({ 'X-Requested-With': 'XMLHttpRequest' }),
+        })
+            .then(function(response) { return response.json(); })
+            .then(function(rows) {
+                var puestos = Array.isArray(rows) ? rows : [];
+                if (!puestos.length) {
+                    setState('Este sector no tiene puestos creados.', false);
+                    return;
+                }
+
+                puestos.forEach(function(puesto) {
+                    var option = document.createElement('option');
+                    option.value = puesto.id;
+                    option.textContent = puesto.nombre || ('Puesto #' + puesto.id);
+                    select.appendChild(option);
+                });
+
+                select.disabled = false;
+                select.required = true;
+                setState('Seleccione el puesto donde está ubicado el equipo.', true);
+                if (idSeleccionar && Array.from(select.options).some(function(o){ return String(o.value) === String(idSeleccionar); })) {
+                    select.value = String(idSeleccionar);
+                }
+            })
+            .catch(function() {
+                setState('No se pudieron cargar los puestos para el sector.', false);
+            });
     }
 
     // Función para recargar el select de tipos

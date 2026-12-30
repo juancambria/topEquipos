@@ -26,6 +26,8 @@ class FacturaDetalle extends Model
         'idCodigoCodigo',
         'idFactura',
         'renglonFactura',
+        'ubicacion_id',
+        'sector_id',
         'estado',
     ];
 
@@ -66,6 +68,16 @@ class FacturaDetalle extends Model
     public function equipo()
     {
         return $this->belongsTo(Equipo::class, 'idCodigoCodigo', 'id');
+    }
+
+    public function ubicacion()
+    {
+        return $this->belongsTo(Ubicacion::class, 'ubicacion_id', 'id');
+    }
+
+    public function sector()
+    {
+        return $this->belongsTo(Sector::class, 'sector_id', 'id');
     }
 
     // Scopes
@@ -122,4 +134,3 @@ class FacturaDetalle extends Model
         return ($this->subtotal ?? 0) * ($iva / 100);
     }
 }
-

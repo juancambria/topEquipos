@@ -34,9 +34,9 @@
         <table class="tabla-ubicaciones" id="tablaUbicaciones">
             <thead>
                 <tr>
-                    <th class="sortable" data-column="id" data-order="{{ request('order', 'asc') }}">
-                        ID
-                        @if(request('column') == 'id')
+                    <th class="sortable" data-column="codigo" data-order="{{ request('order', 'asc') }}">
+                        Código
+                        @if(request('column') == 'codigo')
                             <span class="sort-icon">{{ request('order', 'asc') == 'asc' ? '▲' : '▼' }}</span>
                         @else
                             <span class="sort-icon">↕</span>
@@ -50,7 +50,6 @@
                             <span class="sort-icon">↕</span>
                         @endif
                     </th>
-                    <th>Código</th>
                     <th>Ciudad</th>
                     <th>Provincia</th>
                     <th>Teléfono</th>
@@ -69,9 +68,8 @@
                     <form class="form-baja" method="POST" action="/ubicaciones/{{ $u->id }}/baja" style="display: none;">
                         @csrf
                     </form>
-                    <td>{{ $u->id }}</td>
-                    <td>{{ $u->nombre }}</td>
                     <td>{{ $u->codigo ?? '—' }}</td>
+                    <td>{{ $u->nombre }}</td>
                     <td>{{ $u->ciudad ?? '—' }}</td>
                     <td>{{ $u->provincia ?? '—' }}</td>
                     <td>{{ $u->telefono ?? '—' }}</td>

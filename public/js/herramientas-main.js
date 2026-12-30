@@ -11,6 +11,7 @@ createHMMain({
   stockField: null,
   familyParam: 'herramienta_familia_id',
   brandParam: 'herramienta_marca_id',
+  modelParam: 'herramienta_modelo_id',
   rowSelector: '#tablaHerramientas tbody tr[data-id]',
   sortableHeaderSelector: '#tablaHerramientas th.sortable',
   selectedInfoId: 'selectedHerramientaInfo',

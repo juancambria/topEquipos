@@ -6,11 +6,13 @@ use App\Models\Material;
 use App\Models\MaterialFamilia;
 use App\Models\MaterialMarca;
 use App\Models\MaterialModelo;
+use App\Models\MaterialSerie;
 use App\Models\MaterialStockMovimiento;
 use App\Models\MaterialTipificacion;
 use App\Models\Proveedor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
@@ -18,7 +20,9 @@ class MaterialController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Material::with(['familia', 'tipificacion', 'marca', 'modelo'])->activos();
+        $query = Material::with(['familia', 'tipificacion', 'marca', 'modelo'])
+            ->withCount(['series as series_en_stock_count' => fn($q) => $q->where('estado', 'stock')])
+            ->activos();
         if ($request->filled('search')) {
             $s = trim((string) $request->input('search'));
             $query->where(function ($q) use ($s) {
@@ -172,6 +176,28 @@ class MaterialController extends Controller
         return response()->json(['success' => true, 'data' => $movimientos]);
     }
 
+    public function seriesStock(int $id)
+    {
+        if (!Schema::hasTable('materiales_series')) {
+            return response()->json(['success' => true, 'data' => []]);
+        }
+
+        $item = Material::activos()->findOrFail($id);
+
+        $series = $item->series()
+            ->where('estado', 'stock')
+            ->orderBy('numero_serie')
+            ->get()
+            ->map(fn(MaterialSerie $serie) => [
+                'numero_serie' => $serie->numero_serie,
+                'fecha_compra' => $serie->fecha_compra?->format('d/m/Y') ?? '—',
+                'factura_numero' => $serie->factura_numero ?: 'Sin numero de factura',
+            ])
+            ->values();
+
+        return response()->json(['success' => true, 'data' => $series]);
+    }
+
     public function modelos(Request $request)
     {
         $query = MaterialModelo::activos()->orderBy('nombre');
@@ -198,7 +224,7 @@ class MaterialController extends Controller
         $this->mergeCleaned($request, ['nombre' => $this->cleanUpperString($request->input('nombre'))]);
         $data = $request->validate(['nombre' => 'required|string|max:120']);
         $familia->update($data);
-        return response()->json(['success' => true, 'message' => 'Familia actualizada correctamente']);
+        return response()->json(['success' => true, 'data' => $familia, 'message' => 'Familia actualizada correctamente']);
     }
 
     public function crearTipificacion(Request $request)
@@ -223,7 +249,7 @@ class MaterialController extends Controller
         ]);
         $this->validarFamiliaTipificacion((int) $data['material_familia_id'], null);
         $tipificacion->update($data);
-        return response()->json(['success' => true, 'message' => 'Tipificación actualizada correctamente']);
+        return response()->json(['success' => true, 'data' => $tipificacion, 'message' => 'Tipificación actualizada correctamente']);
     }
 
     public function bajaTipificacion(int $id)
@@ -262,7 +288,7 @@ class MaterialController extends Controller
         ]);
         $this->validarFamiliaMarca((int) $data['material_familia_id'], null);
         $marca->update($data);
-        return response()->json(['success' => true, 'message' => 'Marca actualizada correctamente']);
+        return response()->json(['success' => true, 'data' => $marca, 'message' => 'Marca actualizada correctamente']);
     }
 
     public function bajaMarca(int $id)
@@ -296,7 +322,7 @@ class MaterialController extends Controller
         ]);
         $this->validarFamiliaMarca((int) $data['material_familia_id'], (int) $data['material_marca_id']);
         $modelo->update($data);
-        return response()->json(['success' => true, 'message' => 'Modelo actualizado correctamente']);
+        return response()->json(['success' => true, 'data' => $modelo, 'message' => 'Modelo actualizado correctamente']);
     }
 
     public function bajaModelo(int $id)
@@ -311,11 +337,13 @@ class MaterialController extends Controller
         $this->mergeCleaned($request, ['descripcion' => $this->cleanString($request->input('descripcion'))]);
         $data = $request->validate([
             'material_familia_id' => 'required|integer|exists:materiales_familias,id',
-            'material_tipificacion_id' => 'required|integer|exists:materiales_tipificaciones,id',
+            'material_tipificacion_id' => 'nullable|integer|exists:materiales_tipificaciones,id',
             'descripcion' => 'nullable|string|max:180',
             'material_marca_id' => 'required|integer|exists:materiales_marcas,id',
             'material_modelo_id' => 'required|integer|exists:materiales_modelos,id',
             'stock' => 'required|numeric|min:0.0001',
+            'tiene_series' => 'nullable|boolean',
+            'series' => 'nullable|string|max:10000',
             'factura_id' => 'nullable|integer',
             'factura_numero' => 'nullable|string|max:20',
             'factura_fecha' => 'nullable|date',
@@ -325,29 +353,49 @@ class MaterialController extends Controller
         ]);
         $this->validarCadena(
             (int) $data['material_familia_id'],
-            (int) $data['material_tipificacion_id'],
+            isset($data['material_tipificacion_id']) ? (int) $data['material_tipificacion_id'] : null,
             (int) $data['material_marca_id'],
             (int) $data['material_modelo_id']
         );
         $data['descripcion'] = $this->resolverDescripcionMaterial($data);
-
-        $existente = Material::activos()
-            ->where('material_familia_id', (int) $data['material_familia_id'])
-            ->where('material_tipificacion_id', (int) $data['material_tipificacion_id'])
-            ->where('material_marca_id', (int) $data['material_marca_id'])
-            ->where('material_modelo_id', (int) $data['material_modelo_id'])
-            ->first();
-
-        if ($existente) {
-            $existente->stock = (float) $existente->stock + (float) $data['stock'];
-            $existente->save();
-            $this->registrarMovimientoStock($existente, (float) $data['stock'], $data, 'alta');
-            return response()->json(['success' => true, 'data' => $existente, 'message' => 'Stock acumulado correctamente']);
+        $series = $this->resolverSeriesMaterial($data);
+        if ($series !== null) {
+            $stockEntero = (int) round((float) $data['stock']);
+            if (abs(((float) $data['stock']) - $stockEntero) >= 0.0001 || $stockEntero !== count($series)) {
+                throw ValidationException::withMessages([
+                    'stock' => 'La cantidad de STOCK debe coincidir con la cantidad de números de serie.',
+                ]);
+            }
         }
 
-        $item = Material::create($data);
-        $this->registrarMovimientoStock($item, (float) $data['stock'], $data, 'alta');
-        return response()->json(['success' => true, 'data' => $item, 'message' => 'Registro creado correctamente']);
+        return DB::transaction(function () use ($data, $series) {
+            $existente = Material::activos()
+                ->where('material_familia_id', (int) $data['material_familia_id'])
+                ->where('material_marca_id', (int) $data['material_marca_id'])
+                ->where('material_modelo_id', (int) $data['material_modelo_id'])
+                ->where(function ($q) use ($data) {
+                    $tipificacionId = $data['material_tipificacion_id'] ?? null;
+                    if ($tipificacionId) {
+                        $q->where('material_tipificacion_id', (int) $tipificacionId);
+                    } else {
+                        $q->whereNull('material_tipificacion_id');
+                    }
+                })
+                ->first();
+
+            if ($existente) {
+                $existente->stock = (float) $existente->stock + (float) $data['stock'];
+                $existente->save();
+                $movimiento = $this->registrarMovimientoStock($existente, (float) $data['stock'], $data, 'alta');
+                $this->registrarSeriesMaterial($existente, $movimiento, $series, $data);
+                return response()->json(['success' => true, 'data' => $this->materialItemResponse($existente), 'message' => 'Stock acumulado correctamente']);
+            }
+
+            $item = Material::create($data);
+            $movimiento = $this->registrarMovimientoStock($item, (float) $data['stock'], $data, 'alta');
+            $this->registrarSeriesMaterial($item, $movimiento, $series, $data);
+            return response()->json(['success' => true, 'data' => $this->materialItemResponse($item), 'message' => 'Registro creado correctamente']);
+        });
     }
 
     public function actualizarItem(Request $request, int $id)
@@ -375,7 +423,7 @@ class MaterialController extends Controller
         if (abs($diferencia) >= 0.0001) {
             $this->registrarMovimientoStock($item, $diferencia, $data, 'ajuste_manual');
         }
-        return response()->json(['success' => true, 'message' => 'Registro actualizado correctamente']);
+        return response()->json(['success' => true, 'data' => $this->materialItemResponse($item), 'message' => 'Registro actualizado correctamente']);
     }
 
     public function bajaItem(int $id)
@@ -383,6 +431,13 @@ class MaterialController extends Controller
         $item = Material::activos()->findOrFail($id);
         $item->update(['estado' => 'baja']);
         return response()->json(['success' => true, 'message' => 'Registro eliminado correctamente']);
+    }
+
+    protected function materialItemResponse(Material $item): Material
+    {
+        $item->refresh()->load(['familia', 'tipificacion', 'marca', 'modelo']);
+        $item->setAttribute('tiene_series', $item->series()->where('estado', 'stock')->exists());
+        return $item;
     }
 
     protected function validarFamiliaMarca(int $familiaId, ?int $marcaId): void
@@ -433,7 +488,7 @@ class MaterialController extends Controller
         }
     }
 
-    protected function validarCadena(int $familiaId, int $tipificacionId, int $marcaId, int $modeloId): void
+    protected function validarCadena(int $familiaId, ?int $tipificacionId, int $marcaId, int $modeloId): void
     {
         $this->validarFamiliaTipificacion($familiaId, $tipificacionId);
         $this->validarFamiliaMarca($familiaId, $marcaId);
@@ -457,14 +512,18 @@ class MaterialController extends Controller
             return $descripcion;
         }
 
-        $tipificacion = MaterialTipificacion::query()->find((int) $data['material_tipificacion_id']);
-        return trim((string) ($tipificacion?->nombre ?? ''));
+        if (!empty($data['material_tipificacion_id'])) {
+            $tipificacion = MaterialTipificacion::query()->find((int) $data['material_tipificacion_id']);
+            return trim((string) ($tipificacion?->nombre ?? ''));
+        }
+
+        return trim((string) ($data['descripcion'] ?? ''));
     }
 
-    protected function registrarMovimientoStock(Material $material, float $cantidad, array $data, string $origen): void
+    protected function registrarMovimientoStock(Material $material, float $cantidad, array $data, string $origen): ?MaterialStockMovimiento
     {
         if (!Schema::hasTable('materiales_stock_movimientos')) {
-            return;
+            return null;
         }
 
         $facturaNumero = $this->cleanString($data['factura_numero'] ?? null);
@@ -482,7 +541,7 @@ class MaterialController extends Controller
             $fechaMovimiento = Carbon::parse((string) $data['factura_fecha'])->toDateString();
         }
 
-        MaterialStockMovimiento::create([
+        return MaterialStockMovimiento::create([
             'material_id' => $material->id,
             'fecha_movimiento' => $fechaMovimiento ?? now()->toDateString(),
             'cantidad' => $cantidad,
@@ -497,5 +556,64 @@ class MaterialController extends Controller
                 ? ['precio_unitario' => isset($data['precio_unitario']) && $data['precio_unitario'] !== '' ? (float) $data['precio_unitario'] : null]
                 : []
         ));
+    }
+
+    protected function resolverSeriesMaterial(array $data): ?array
+    {
+        if (empty($data['tiene_series'])) {
+            return null;
+        }
+
+        $series = collect(preg_split('/-+/', (string) ($data['series'] ?? '')))
+            ->map(fn($serie) => trim((string) $serie))
+            ->filter()
+            ->values();
+
+        if ($series->isEmpty()) {
+            throw ValidationException::withMessages(['series' => 'Ingresá al menos un número de serie.']);
+        }
+
+        $duplicadas = $series->duplicates()->values();
+        if ($duplicadas->isNotEmpty()) {
+            throw ValidationException::withMessages(['series' => 'Hay números de serie repetidos en la carga.']);
+        }
+
+        if (Schema::hasTable('materiales_series')) {
+            $existentes = MaterialSerie::query()
+                ->whereIn('numero_serie', $series->all())
+                ->pluck('numero_serie')
+                ->all();
+
+            if (!empty($existentes)) {
+                throw ValidationException::withMessages([
+                    'series' => 'Ya existen estos números de serie: ' . implode(', ', $existentes),
+                ]);
+            }
+        }
+
+        return $series->all();
+    }
+
+    protected function registrarSeriesMaterial(Material $material, ?MaterialStockMovimiento $movimiento, ?array $series, array $data): void
+    {
+        if ($series === null || !Schema::hasTable('materiales_series')) {
+            return;
+        }
+
+        $fechaCompra = !empty($data['factura_fecha'])
+            ? Carbon::parse((string) $data['factura_fecha'])->toDateString()
+            : ($movimiento?->fecha_movimiento?->toDateString() ?? now()->toDateString());
+
+        foreach ($series as $numeroSerie) {
+            MaterialSerie::create([
+                'material_id' => $material->id,
+                'material_stock_movimiento_id' => $movimiento?->id,
+                'numero_serie' => $numeroSerie,
+                'fecha_compra' => $fechaCompra,
+                'factura_id' => isset($data['factura_id']) && $data['factura_id'] !== '' ? (int) $data['factura_id'] : null,
+                'factura_numero' => $this->cleanString($data['factura_numero'] ?? null),
+                'estado' => 'stock',
+            ]);
+        }
     }
 }

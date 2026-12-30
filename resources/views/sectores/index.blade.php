@@ -37,8 +37,22 @@
         <table class="tabla-sectores" id="tablaSectores">
             <thead>
                 <tr>
-                    <th>ID</th>
-                    <th>Nombre</th>
+                    <th class="sortable" data-column="id" data-order="{{ request('order', 'asc') }}">
+                        ID
+                        @if(request('column') == 'id')
+                            <span class="sort-icon">{{ request('order', 'asc') == 'asc' ? '▲' : '▼' }}</span>
+                        @else
+                            <span class="sort-icon">↕</span>
+                        @endif
+                    </th>
+                    <th class="sortable" data-column="nombre" data-order="{{ request('order', 'asc') }}">
+                        Nombre
+                        @if(request('column') == 'nombre')
+                            <span class="sort-icon">{{ request('order', 'asc') == 'asc' ? '▲' : '▼' }}</span>
+                        @else
+                            <span class="sort-icon">↕</span>
+                        @endif
+                    </th>
                 </tr>
             </thead>
             <tbody>
@@ -106,8 +120,12 @@
             <table class="tabla-modal" id="tablaUbicacionesSector">
                 <thead>
                     <tr>
-                        <th style="width: 40px;">&nbsp;</th>
-                        <th>Nombre</th>
+                        <th style="width: 40px;">
+                            <input type="checkbox" id="selectAllUbicacionesSector" aria-label="Seleccionar todas las ubicaciones">
+                        </th>
+                        <th>
+                            <label for="selectAllUbicacionesSector" style="cursor: pointer; margin: 0;">Seleccionar todo</label>
+                        </th>
                     </tr>
                 </thead>
                 <tbody id="bodyUbicacionesSector"></tbody>

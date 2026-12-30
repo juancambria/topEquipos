@@ -26,6 +26,10 @@ class AuthController extends Controller
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $request->session()->regenerate();
+            if (Auth::user()->nivel === 1) {
+                return redirect()->route('equipos.index')->with('success', 'Inicio de sesión correcto.');
+            }
+
             return redirect()->intended(route('dashboard'))->with('success', 'Inicio de sesión correcto.');
         }
 

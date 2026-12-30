@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Ubicacion;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 
 class UbicacionController extends Controller
@@ -36,7 +37,7 @@ class UbicacionController extends Controller
         $order = $request->input('order', 'asc');
         
         // Validar columnas permitidas
-        $allowedColumns = ['id', 'nombre', 'created_at'];
+        $allowedColumns = ['id', 'nombre', 'codigo', 'created_at'];
         if (!in_array($column, $allowedColumns)) {
             $column = 'id';
         }
@@ -86,7 +87,7 @@ class UbicacionController extends Controller
         $column = $request->input('column', 'id');
         $order = $request->input('order', 'asc');
         
-        $allowedColumns = ['id', 'nombre', 'created_at'];
+        $allowedColumns = ['id', 'nombre', 'codigo', 'created_at'];
         if (!in_array($column, $allowedColumns)) {
             $column = 'id';
         }
@@ -103,26 +104,49 @@ class UbicacionController extends Controller
     public function crear(Request $request)
     {
         $this->mergeCleaned($request, [
-            'nombre' => $this->cleanString($request->input('nombre')),
+            'nombre' => $this->cleanUpperString($request->input('nombre')),
             'codigo' => $this->cleanString($request->input('codigo')),
-            'ciudad' => $this->cleanString($request->input('ciudad')),
-            'provincia' => $this->cleanString($request->input('provincia')),
+            'ciudad' => $this->cleanUpperString($request->input('ciudad')),
+            'provincia' => $this->cleanUpperString($request->input('provincia')),
             'telefono' => $this->cleanPhone($request->input('telefono')),
-            'direccion' => $this->cleanString($request->input('direccion')),
-            'codigo_postal' => $this->cleanString($request->input('codigo_postal')),
+            'direccion' => $this->cleanUpperString($request->input('direccion')),
+            'codigo_postal' => $this->cleanUpperString($request->input('codigo_postal')),
         ]);
 
         $data = $request->validate([
             'nombre' => 'required|string|max:40|unique:ubicaciones,nombre',
-            'codigo' => ['nullable', 'string', 'regex:/^[0-9]{0,5}$/'],
+            'codigo' => ['nullable', 'string', 'regex:/^[0-9]{0,5}$/', 'unique:ubicaciones,codigo'],
             'ciudad' => 'nullable|string|max:40',
             'provincia' => 'nullable|string|max:40',
             'telefono' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+\-().\s]+$/'],
             'direccion' => 'nullable|string|max:40',
             'codigo_postal' => 'nullable|string|max:20',
+        ], [
+            'nombre.unique' => 'Ya existe una ubicación con ese nombre.',
+            'codigo.unique' => 'Ya existe una ubicación con ese código.',
         ]);
 
-        $ubicacion = Ubicacion::crear($data);
+        try {
+            $ubicacion = Ubicacion::crear($data);
+        } catch (QueryException $e) {
+            if ($e->getCode() !== '23000') {
+                throw $e;
+            }
+
+            $message = 'Ya existe una ubicación con ese nombre o código.';
+
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $message,
+                ], 422);
+            }
+
+            return redirect()
+                ->back()
+                ->withInput()
+                ->with('error', $message);
+        }
 
         $redirect = $request->input('redirect_to', route('ubicaciones.index'));
 
@@ -131,7 +155,8 @@ class UbicacionController extends Controller
                 'success' => true,
                 'message' => 'Ubicación creada correctamente',
                 'id' => $ubicacion->id,
-                'nombre' => $ubicacion->nombre
+                'nombre' => $ubicacion->nombre,
+                'ubicacion' => $this->ubicacionJson($ubicacion),
             ]);
         }
 
@@ -143,26 +168,37 @@ class UbicacionController extends Controller
         $ubicacion = Ubicacion::activos()->findOrFail($id);
 
         $this->mergeCleaned($request, [
-            'nombre' => $this->cleanString($request->input('nombre')),
+            'nombre' => $this->cleanUpperString($request->input('nombre')),
             'codigo' => $this->cleanString($request->input('codigo')),
-            'ciudad' => $this->cleanString($request->input('ciudad')),
-            'provincia' => $this->cleanString($request->input('provincia')),
+            'ciudad' => $this->cleanUpperString($request->input('ciudad')),
+            'provincia' => $this->cleanUpperString($request->input('provincia')),
             'telefono' => $this->cleanPhone($request->input('telefono')),
-            'direccion' => $this->cleanString($request->input('direccion')),
-            'codigo_postal' => $this->cleanString($request->input('codigo_postal')),
+            'direccion' => $this->cleanUpperString($request->input('direccion')),
+            'codigo_postal' => $this->cleanUpperString($request->input('codigo_postal')),
         ]);
 
         $data = $request->validate([
             'nombre' => 'required|string|max:40|unique:ubicaciones,nombre,' . $id . ',id',
-            'codigo' => ['nullable', 'string', 'regex:/^[0-9]{0,5}$/'],
+            'codigo' => ['nullable', 'string', 'regex:/^[0-9]{0,5}$/', 'unique:ubicaciones,codigo,' . $id . ',id'],
             'ciudad' => 'nullable|string|max:40',
             'provincia' => 'nullable|string|max:40',
             'telefono' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+\-().\s]+$/'],
             'direccion' => 'nullable|string|max:40',
             'codigo_postal' => 'nullable|string|max:20',
+        ], [
+            'nombre.unique' => 'Ya existe una ubicación con ese nombre.',
+            'codigo.unique' => 'Ya existe una ubicación con ese código.',
         ]);
 
         $ubicacion->actualizar($data);
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Ubicación actualizada correctamente',
+                'ubicacion' => $this->ubicacionJson($ubicacion->refresh()),
+            ]);
+        }
 
         return redirect()->back()->with('success', 'Ubicación actualizada correctamente');
     }
@@ -173,10 +209,39 @@ class UbicacionController extends Controller
         try {
             $ubicacion->delete();
         } catch (\Throwable $e) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No se puede eliminar la ubicación porque tiene registros asociados',
+                ], 409);
+            }
+
             return redirect()->back()
                 ->with('error', 'No se puede eliminar la ubicación porque tiene registros asociados');
         }
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Ubicación eliminada correctamente',
+            ]);
+        }
+
         return redirect()->back()->with('success', 'Ubicación eliminada correctamente');
+    }
+
+    private function ubicacionJson(Ubicacion $ubicacion): array
+    {
+        return [
+            'id' => $ubicacion->id,
+            'nombre' => $ubicacion->nombre,
+            'codigo' => $ubicacion->codigo,
+            'ciudad' => $ubicacion->ciudad,
+            'provincia' => $ubicacion->provincia,
+            'telefono' => $ubicacion->telefono,
+            'direccion' => $ubicacion->direccion,
+            'codigo_postal' => $ubicacion->codigo_postal,
+        ];
     }
 
     public function alta($id)

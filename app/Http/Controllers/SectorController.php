@@ -88,6 +88,10 @@ class SectorController extends Controller
     public function crear(Request $request)
     {
         try {
+            $this->mergeCleaned($request, [
+                'nombre' => $this->cleanUpperString($request->input('nombre')),
+            ]);
+
             $data = $request->validate([
                 'nombre' => 'required|string|max:40'
             ]);
@@ -107,17 +111,18 @@ class SectorController extends Controller
 
             $sector = Sector::crear(['nombre' => $nombreLimpio, 'estado' => 'activo']);
 
-if ($request->filled('ubicacion_id')) {
-    $sector->ubicaciones()->attach((int) $request->ubicacion_id);
-}
-$redirect = $request->input('redirect_to', route('sectores.index'));
+            if ($request->filled('ubicacion_id')) {
+                $sector->ubicaciones()->attach((int) $request->ubicacion_id);
+            }
+            $redirect = $request->input('redirect_to', route('sectores.index'));
 
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json([
                     'success' => true,
                     'message' => 'Sector creado correctamente',
                     'id' => $sector->id,
-                    'nombre' => $sector->nombre
+                    'nombre' => $sector->nombre,
+                    'ubicacion_id' => $request->input('ubicacion_id'),
                 ]);
             }
 
@@ -149,11 +154,15 @@ $redirect = $request->input('redirect_to', route('sectores.index'));
         try {
             $sector = Sector::activos()->findOrFail($id);
 
-            $nombreLimpio = trim($request->input('nombre', ''));
+            $this->mergeCleaned($request, [
+                'nombre' => $this->cleanUpperString($request->input('nombre')),
+            ]);
 
             $data = $request->validate([
                 'nombre'       => 'required|string|max:40',
             ]);
+
+            $nombreLimpio = trim($data['nombre']);
 
             // Validar unique nombre (excluyendo propio ID)
             if (Sector::where('estado', 'activo')
@@ -172,7 +181,9 @@ $redirect = $request->input('redirect_to', route('sectores.index'));
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json([
                     'success' => true,
-                    'message' => 'Sector actualizado correctamente'
+                    'message' => 'Sector actualizado correctamente',
+                    'id' => $sector->id,
+                    'nombre' => $sector->nombre,
                 ]);
             }
 
@@ -200,7 +211,9 @@ $redirect = $request->input('redirect_to', route('sectores.index'));
     public function ubicacionesParaSector($id)
     {
         $sector = Sector::with('ubicaciones')->findOrFail($id);
-        $todasUbicaciones = Ubicacion::orderBy('nombre')->get();
+        $todasUbicaciones = Ubicacion::orderBy('codigo', 'asc')
+            ->orderBy('nombre', 'asc')
+            ->get();
 
         $ubicaciones = $todasUbicaciones->map(function ($ubicacion) use ($sector) {
             $ubicacion->asociado = $sector->ubicaciones->contains('id', $ubicacion->id);
@@ -230,7 +243,7 @@ $redirect = $request->input('redirect_to', route('sectores.index'));
 
         return response()->json([
             'success' => true,
-            'message' => 'Ubicaciones actualizadas correctamente.'
+            //'message' => 'Ubicaciones actualizadas correctamente.'
         ]);
     }
 

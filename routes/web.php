@@ -10,6 +10,7 @@ use App\Http\Controllers\ProveedorController;
 use App\Http\Controllers\ContactoController;
 use App\Http\Controllers\UbicacionController;
 use App\Http\Controllers\SectorController;
+use App\Http\Controllers\PuestoController;
 use App\Http\Controllers\ModeloController;
 use App\Http\Controllers\EquipoController;
 use App\Http\Controllers\HistorialController;
@@ -21,6 +22,11 @@ use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\PersonaTecnicoController;
 use App\Http\Controllers\IncidenciaController;
 use App\Http\Controllers\ParteTrabajoController;
+use App\Http\Controllers\DolarController;
+use App\Http\Controllers\EnvioController;
+use App\Http\Controllers\UsuariosController;
+use App\Http\Controllers\PlanillaController;
+use App\Http\Controllers\QrPlanchaController;
 
 /*
 |--------------------------------------------------------------------------
@@ -34,12 +40,57 @@ Route::get('/', function () {
 Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
-Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('auth')->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])->middleware(['auth', 'nivel'])->name('dashboard');
+Route::get('/equipo/{id}', [EquipoController::class, 'vistaQr'])->middleware('nivel')->whereNumber('id')->name('equipos.qr.vista');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'nivel'])->group(function () {
+
+Route::prefix('pedidos-sucursal')->name('pedidos-sucursal.')->controller(\App\Http\Controllers\PedidoSucursalController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/crear', 'create')->name('create');
+    Route::post('/', 'store')->name('store');
+    Route::get('/{pedido}', 'show')->whereNumber('pedido')->name('show');
+    Route::post('/{pedido}/resolver', 'resolver')->whereNumber('pedido')->name('resolver');
+    Route::post('/{pedido}/despachar', 'despachar')->whereNumber('pedido')->name('despachar');
+});
+
+Route::prefix('envios')->name('envios.')->controller(EnvioController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/pendientes-confirmacion', 'pendientes')->name('pendientes');
+    Route::post('/{envio}/confirmar', 'confirmar')->whereNumber('envio')->name('confirmar');
+    Route::get('/crear', 'create')->name('create');
+    Route::get('/ubicaciones/{ubicacionId}/sectores', 'sectores')->whereNumber('ubicacionId')->name('sectores');
+    Route::get('/ubicaciones/{ubicacionId}/sectores/{sectorId}/puestos', 'puestos')->whereNumber(['ubicacionId', 'sectorId'])->name('puestos');
+    Route::post('/', 'store')->name('store');
+    Route::get('/{envio}/remito', 'remito')->whereNumber('envio')->name('remito');
+    Route::post('/{envio}/reimprimir', 'reimprimir')->whereNumber('envio')->name('reimprimir');
+});
+
+Route::prefix('usuarios')->name('usuarios.')->middleware('nivel:3')->controller(UsuariosController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/', 'store')->name('store');
+    Route::put('/{user}', 'update')->whereNumber('user')->name('update');
+    Route::delete('/{user}', 'destroy')->whereNumber('user')->name('destroy');
+});
+
+Route::prefix('planillas')->name('planillas.')->middleware('nivel:3')->controller(PlanillaController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/imprimir', 'imprimir')->name('imprimir');
+});
+
+Route::prefix('qr-planchas')->name('qr-planchas.')->middleware('nivel:3')->controller(QrPlanchaController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/rangos', 'guardarRango')->name('rangos.guardar');
+    Route::post('/generar', 'generar')->name('generar');
+});
+
+Route::get('/movil', [\App\Http\Controllers\MobileQrController::class, 'index'])->name('mobile.qr');
+Route::get('/movil/vinculacion-qr', [\App\Http\Controllers\MobileQrController::class, 'vinculacion'])->name('mobile.vinculacionQr');
 
 Route::get('/api/sectores/ubicacion/{id}', [SectorController::class, 'porUbicacion']);
 Route::get('/api/ubicaciones/{id}/sectores-vinculacion', [SectorController::class, 'paraVinculacion']);
+Route::get('/api/puestos/ubicacion/{ubicacionId}/sector/{sectorId}', [PuestoController::class, 'apiPorSector']);
+Route::get('/api/dolar/oficial', [DolarController::class, 'oficial'])->name('dolar.oficial');
 
 /*
 |--------------------------------------------------------------------------
@@ -173,6 +224,18 @@ Route::prefix('sectores')->group(function () {
 
 /*
 |--------------------------------------------------------------------------
+| PUESTOS
+|--------------------------------------------------------------------------
+*/
+Route::prefix('puestos')->group(function () {
+    Route::get('/', [PuestoController::class, 'index'])->name('puestos.index');
+    Route::post('/crear', [PuestoController::class, 'crear'])->name('puestos.crear');
+    Route::post('/{id}/actualizar', [PuestoController::class, 'actualizar'])->name('puestos.actualizar');
+    Route::post('/{id}/baja', [PuestoController::class, 'baja'])->name('puestos.baja');
+});
+
+/*
+|--------------------------------------------------------------------------
 | GESTION EQUIPOS POR SECTOR
 |--------------------------------------------------------------------------
 */
@@ -211,7 +274,12 @@ Route::prefix('modelos')->group(function () {
 Route::prefix('equipos')->group(function () {
     Route::get('/', [EquipoController::class, 'index'])->name('equipos.index');
     Route::get('/inactivos', [EquipoController::class, 'inactivos'])->name('equipos.inactivos');
+    Route::get('/imprimir-qr', fn () => redirect()->route('equipos.vinculacionQr'))->name('equipos.imprimirQr');
+    Route::get('/vinculacion-qr', [\App\Http\Controllers\VinculacionQrController::class, 'index'])->name('equipos.vinculacionQr');
+    Route::post('/vinculacion-qr/consultar', [\App\Http\Controllers\VinculacionQrController::class, 'consultar'])->name('equipos.vinculacionQr.consultar');
+    Route::post('/vinculacion-qr/confirmar', [\App\Http\Controllers\VinculacionQrController::class, 'confirmar'])->name('equipos.vinculacionQr.confirmar');
     Route::get('/tipos/{idTipo}/atributos', [EquipoController::class, 'atributosPorTipo'])->name('equipos.atributosPorTipo');
+    Route::get('/siguiente-id', [EquipoController::class, 'siguienteId'])->name('equipos.siguienteId');
     Route::get('/serie-existe', [EquipoController::class, 'serieExiste'])->name('equipos.serieExiste');
     Route::post('/crear', [EquipoController::class, 'crear'])->name('equipos.crear');
     Route::post('/eliminar-lote', [EquipoController::class, 'eliminarLote'])->name('equipos.eliminarLote');
@@ -247,6 +315,11 @@ Route::prefix('facturas')->name('facturas.')->group(function () {
     Route::post('/limpiar-sesion-equipos', [FacturaController::class, 'limpiarSesionEquipos'])->name('limpiarSesionEquipos');
     Route::get('/siguiente-numero', [FacturaController::class, 'siguienteNumero'])->name('siguienteNumero');
     Route::get('/equipos', [FacturaController::class, 'equipos'])->name('equipos');
+    Route::get('/equipos-vinculables', [FacturaController::class, 'equiposVinculables'])->name('equiposVinculables');
+    Route::get('/ubicaciones-vinculables', [FacturaController::class, 'ubicacionesVinculables'])->name('ubicacionesVinculables');
+    Route::get('/ubicaciones/{ubicacionId}/sectores-vinculables', [FacturaController::class, 'sectoresVinculables'])
+        ->whereNumber('ubicacionId')
+        ->name('sectoresVinculables');
     Route::post('/pdfs/vista-previa', [FacturaController::class, 'subirVistaPreviaPdf'])->name('pdfs.vista_previa_subir');
     Route::get('/pdfs/vista-previa/{token}/{nombreArchivo}', [FacturaController::class, 'verVistaPreviaPdf'])
         ->where(['token' => '[a-zA-Z0-9]{32,}', 'nombreArchivo' => '[A-Za-z0-9._\-]+\.pdf'])
@@ -311,6 +384,7 @@ Route::prefix('materiales')->name('materiales.')->group(function () {
     Route::get('/api/marcas', [MaterialController::class, 'marcas'])->name('api.marcas');
     Route::get('/api/modelos', [MaterialController::class, 'modelos'])->name('api.modelos');
     Route::get('/{id}/movimientos-stock', [MaterialController::class, 'movimientosStock'])->name('movimientosStock');
+    Route::get('/{id}/series-stock', [MaterialController::class, 'seriesStock'])->name('seriesStock');
 
     Route::post('/familias/crear', [MaterialController::class, 'crearFamilia'])->name('familias.crear');
     Route::post('/tipificaciones/crear', [MaterialController::class, 'crearTipificacion'])->name('tipificaciones.crear');

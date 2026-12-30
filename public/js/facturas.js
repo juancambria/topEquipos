@@ -15,12 +15,22 @@
     datosAltaAnterior: null,
     renglonPendienteActualIndex: null,
     confirmFilaPendiente: null,
+    filaVinculoEquipo: null,
+    filaVinculoSucursal: null,
+    equiposVinculoRequestId: 0,
+    equipoVinculoSeleccionado: null,
+    ubicacionesVinculoRequestId: 0,
+    ubicacionVinculoSeleccionada: null,
+    sectorVinculoSeleccionado: null,
     selectedFacturaId: null,
     pdfsLocalesCola: [],
     pdfsLocalesUrls: [],
     pdfsServidorEnModal: [],
     facturaIdParaPdfsServidor: null,
     numeroFacturaParaPdfsServidor: null,
+    facturaCotizacionDolarGuardada: null,
+    facturaTotalUsdGuardado: null,
+    cargandoDetallesFactura: false,
   };
 
   const FACTURA_MAX_PDFS = 5;
@@ -28,6 +38,7 @@
   const FACTURA_ROW_SELECTOR = '#tablaFacturas tbody tr[data-id]';
   const FACTURA_SELECTION_KEY = `crud-selection::${window.location.pathname}::${FACTURA_ROW_SELECTOR}`;
   const FACTURA_PENDING_NUMERO_KEY = `crud-pending-created::${window.location.pathname}::factura-numero`;
+  const estadoDetectorRenglones = new WeakMap();
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -46,11 +57,13 @@
   const csrfToken = () => CrudCommon.getCsrfToken();
 
   const toNum = (value) => {
-    const n = parseFloat(value);
+    const n = typeof window.parseMoneyInput === 'function'
+      ? window.parseMoneyInput(value)
+      : parseFloat(value);
     return Number.isFinite(n) ? n : 0;
   };
 
-  const formatMoney = (n) => (Number.isFinite(n) ? n : 0).toLocaleString('es-AR', {
+  const formatMoney = (n) => (Number.isFinite(n) ? n : 0).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -111,9 +124,11 @@
 
   function formatPrecioEquipoPanel(v) {
     if (v === '' || v == null) return '—';
-    const n = Number(String(v).replace(',', '.'));
+    const n = typeof window.parseMoneyInput === 'function'
+      ? window.parseMoneyInput(v)
+      : Number(String(v).replace(',', '.'));
     if (!Number.isFinite(n)) return String(v);
-    return n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   function refreshEquipoFacturaPanelLateral() {
@@ -269,6 +284,7 @@
 
   window.abrirModalOpcionAtributoEquipoFactura = function(idAtributo, nombreAtributo) {
     const modal = document.getElementById('modalOpcionAtributoEquipoFactura');
+    const titulo = document.getElementById('modalOpcionAtributoEquipoFacturaTitulo');
     const inputId = document.getElementById('equipoFacturaOpcionAtributoId');
     const inputNombre = document.getElementById('equipoFacturaOpcionAtributoNombre');
     const inputValor = document.getElementById('equipoFacturaNuevaOpcionAtributoValor');
@@ -277,6 +293,12 @@
 
     if (inputId) inputId.value = String(idAtributo || '');
     if (inputNombre) inputNombre.value = String(nombreAtributo || '');
+    if (titulo) {
+      const nombreLimpio = String(nombreAtributo || '').trim();
+      titulo.textContent = nombreLimpio
+        ? `Nuevo valor para "${nombreLimpio}"`
+        : 'Nuevo valor para atributo';
+    }
     if (inputValor) inputValor.value = '';
     modal.classList.add('show');
     modal.classList.remove('modal-oculto');
@@ -465,7 +487,8 @@
       .replace(/[\u0300-\u036f]/g, '');
     base = base.replace(/\s+/g, '_').replace(/[^a-zA-Z0-9._-]/g, '');
     if (base.length < 5 || !/\.pdf$/i.test(base)) return fallback;
-    return base.slice(0, 120);
+    const nombreSinExtension = base.replace(/\.pdf$/i, '');
+    return `${nombreSinExtension.slice(0, 116)}.pdf`;
   }
 
   async function abrirVistaPreviaPdfDesdeArchivoLocal(file, anchor) {
@@ -1007,7 +1030,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     modal.setAttribute('aria-hidden', 'true');
     modal.setAttribute('data-static', 'true');
     modal.innerHTML = `
-      <div class="modal-sector" style="max-width: 1100px; width: min(1100px, 96vw); max-height: 92vh;">
+      <div class="modal-sector modal-factura-detalle-dialog">
         <div class="modal-sector-header">
           <h2>Detalles de Factura</h2>
           <button type="button" class="modal-cerrar" id="facturaDetalleCerrar" aria-label="Cerrar" title="Alt+Mayús+C o Esc para cerrar">&times;</button>
@@ -1086,6 +1109,412 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     return modal?.getAttribute(`data-route-${tipo}`) || `/facturas/${tipo}`;
   }
 
+  function obtenerRutaEquiposVinculables() {
+    return obtenerRutaFactura('equipos-vinculables');
+  }
+
+  function obtenerRutaUbicacionesVinculables() {
+    return obtenerRutaFactura('ubicaciones-vinculables');
+  }
+
+  function marcarRenglonVinculoPendiente(fila, pendiente = true) {
+    if (!fila) return;
+    fila.dataset.vinculoEquipoPendiente = pendiente ? 'true' : 'false';
+    fila.classList.toggle('renglon-vinculo-pendiente', pendiente);
+    actualizarAccionAltaRenglon(fila);
+    verificarPendientesRestantes();
+  }
+
+  function renderResumenEquipoVinculado(fila, equipo) {
+    if (!fila || !equipo) return;
+    const index = fila.dataset.index;
+    let resumen = fila.nextElementSibling;
+    if (!resumen?.classList.contains('detalle-row-equipo-vinculado') || resumen.dataset.parentIndex !== index) {
+      resumen = document.createElement('tr');
+      resumen.className = 'detalle-row-equipos detalle-row-equipo-vinculado';
+      resumen.dataset.parentIndex = index;
+      fila.parentNode.insertBefore(resumen, fila.nextSibling);
+    }
+
+    resumen.innerHTML = `
+      <td colspan="10">
+        <div class="equipos-resumen-wrap">
+          <div class="equipos-resumen-head">
+            <span class="equipos-resumen-col col-id">ID</span>
+            <span class="equipos-resumen-col col-tipo">Tipo</span>
+            <span class="equipos-resumen-col col-serie">Serie</span>
+          </div>
+          <div class="equipos-resumen-row">
+            <span class="equipos-resumen-col col-id">${escapeHtml(equipo.id)}</span>
+            <span class="equipos-resumen-col col-tipo">${escapeHtml(equipo.tipo || '—')}</span>
+            <span class="equipos-resumen-col col-serie">${escapeHtml(equipo.serie || '—')}</span>
+          </div>
+        </div>
+      </td>
+    `;
+  }
+
+  function limpiarResumenEquipoVinculado(fila) {
+    const resumen = fila?.nextElementSibling;
+    if (resumen?.classList.contains('detalle-row-equipo-vinculado')) resumen.remove();
+  }
+
+  function renderResumenManoObraSucursal(fila, ubicacion, sectorNombre = '') {
+    if (!fila || !ubicacion) return;
+    const index = fila.dataset.index;
+    let resumen = fila.nextElementSibling;
+    if (!resumen?.classList.contains('detalle-row-equipo-vinculado') || resumen.dataset.parentIndex !== index) {
+      resumen = document.createElement('tr');
+      resumen.className = 'detalle-row-equipos detalle-row-equipo-vinculado detalle-row-mano-obra-sucursal';
+      resumen.dataset.parentIndex = index;
+      fila.parentNode.insertBefore(resumen, fila.nextSibling);
+    }
+
+    const ubicacionTexto = `${ubicacion.codigo ? `${ubicacion.codigo} - ` : ''}${ubicacion.nombre}`;
+    const sectorTexto = sectorNombre ? ` | ${sectorNombre}` : '';
+    resumen.innerHTML = `
+      <td colspan="10">
+        <div class="mano-obra-sucursal-resumen">
+          Mano de obra vinculada a: ${escapeHtml(ubicacionTexto)}${escapeHtml(sectorTexto)}
+        </div>
+      </td>
+    `;
+  }
+
+  function renderEquiposVinculables(equipos) {
+    const body = document.getElementById('equiposVincularFacturaBody');
+    if (!body) return;
+    if (!equipos.length) {
+      body.innerHTML = '<tr><td colspan="6" class="td-vacio">No se encontraron equipos.</td></tr>';
+      return;
+    }
+
+    body.innerHTML = equipos.map((equipo) => `
+      <tr data-equipo-id="${escapeHtml(equipo.id)}">
+        <td><input type="radio" name="equipoVincularFactura" value="${escapeHtml(equipo.id)}" aria-label="Seleccionar equipo ${escapeHtml(equipo.id)}"></td>
+        <td>${escapeHtml(equipo.id)}</td>
+        <td>${escapeHtml(equipo.serie)}</td>
+        <td>${escapeHtml(equipo.tipo)}</td>
+        <td>${escapeHtml(equipo.marca)}</td>
+        <td>${escapeHtml(equipo.modelo)}</td>
+      </tr>
+    `).join('');
+  }
+
+  async function cargarEquiposVinculables() {
+    const body = document.getElementById('equiposVincularFacturaBody');
+    const lista = body?.closest('.tabla-vincular-equipo-wrap');
+    const inputBuscar = document.getElementById('buscarEquipoVincularFactura');
+    const confirmar = document.getElementById('confirmarVincularEquipoFactura');
+    const seleccionInfo = document.getElementById('equipoVincularFacturaSeleccionado');
+    if (!body) return;
+
+    body.innerHTML = '<tr><td colspan="6" class="td-vacio">Cargando equipos...</td></tr>';
+    if (lista) lista.scrollTop = 0;
+    state.equipoVinculoSeleccionado = null;
+    const requestId = ++state.equiposVinculoRequestId;
+    if (confirmar) confirmar.disabled = true;
+    if (seleccionInfo) seleccionInfo.textContent = 'Seleccioná un equipo de la lista.';
+
+    const url = new URL(obtenerRutaEquiposVinculables(), window.location.origin);
+    url.searchParams.set('q', inputBuscar?.value?.trim() || '');
+
+    try {
+      const response = await fetch(url.toString(), {
+        headers: CrudCommon.jsonHeaders({ 'X-Requested-With': 'XMLHttpRequest' }),
+      });
+      if (!response.ok) throw new Error(`Error HTTP ${response.status}`);
+      const payload = await response.json();
+      if (!Array.isArray(payload.data)) throw new Error('Respuesta inválida al cargar equipos.');
+      if (requestId !== state.equiposVinculoRequestId) return;
+
+      renderEquiposVinculables(payload.data);
+    } catch (error) {
+      if (requestId !== state.equiposVinculoRequestId) return;
+      console.error('Error al cargar equipos para vincular:', error);
+      body.innerHTML = '<tr><td colspan="6" class="td-vacio">No se pudieron cargar los equipos. Intentá nuevamente.</td></tr>';
+      toast(`No se pudieron cargar los equipos: ${error.message}`, 'error');
+    }
+  }
+
+  function cerrarModalVincularEquipoFactura() {
+    setModalVisible('modalVincularEquipoFactura', false, true);
+    state.filaVinculoEquipo = null;
+  }
+
+  async function abrirModalVincularEquipoFactura(fila) {
+    if (!fila?.isConnected) return;
+    state.filaVinculoEquipo = fila;
+    if (!rowHasLinkedEquipment(fila)) marcarRenglonVinculoPendiente(fila, true);
+    const inputBuscar = document.getElementById('buscarEquipoVincularFactura');
+    if (inputBuscar) inputBuscar.value = '';
+    setModalVisible('modalVincularEquipoFactura', true, true);
+    await cargarEquiposVinculables();
+    setTimeout(() => inputBuscar?.focus(), 30);
+  }
+
+  async function solicitarVinculoEquipoFactura(fila) {
+    if (!fila?.isConnected || fila.dataset.solicitandoVinculoEquipo === 'true') return;
+    fila.dataset.solicitandoVinculoEquipo = 'true';
+    marcarRenglonVinculoPendiente(fila, true);
+    const confirmado = await confirmarAccion({
+      titulo: 'Vincular equipo',
+      texto: '¿Desea vincular un equipo a este renglón?',
+      textoAceptar: 'Confirmar',
+      textoCancelar: 'Cancelar',
+      peligro: false,
+    });
+    fila.dataset.solicitandoVinculoEquipo = 'false';
+    if (!fila.isConnected) return;
+    if (confirmado) {
+      await abrirModalVincularEquipoFactura(fila);
+    } else {
+      toast('El renglón quedó pendiente de vincular a un equipo.', 'warning');
+    }
+  }
+
+  async function cargarUbicacionesVinculables() {
+    const body = document.getElementById('ubicacionesVincularFacturaBody');
+    const buscar = document.getElementById('buscarUbicacionVincularFactura');
+    const confirmar = document.getElementById('confirmarVincularSucursalFactura');
+    const seleccionInfo = document.getElementById('ubicacionVincularFacturaSeleccionada');
+    if (!body) return;
+
+    body.innerHTML = '<tr><td colspan="3" class="td-vacio">Cargando ubicaciones...</td></tr>';
+    state.ubicacionVinculoSeleccionada = null;
+    state.sectorVinculoSeleccionado = null;
+    if (confirmar) confirmar.disabled = true;
+    if (seleccionInfo) seleccionInfo.textContent = 'Seleccioná una ubicación de la lista.';
+    const sectoresBody = document.getElementById('sectoresVincularFacturaBody');
+    if (sectoresBody) {
+      sectoresBody.innerHTML = '<tr data-sector-id=""><td><input type="radio" name="sector_vincular_factura" checked></td><td>Ubicación general (sin sector)</td></tr>';
+    }
+
+    const requestId = ++state.ubicacionesVinculoRequestId;
+    const url = new URL(obtenerRutaUbicacionesVinculables(), window.location.origin);
+    url.searchParams.set('q', buscar?.value?.trim() || '');
+
+    try {
+      const response = await fetch(url.toString(), { headers: CrudCommon.jsonHeaders({ 'X-Requested-With': 'XMLHttpRequest' }) });
+      if (!response.ok) throw new Error(`Error HTTP ${response.status}`);
+      const payload = await response.json();
+      if (!Array.isArray(payload.data)) throw new Error('Respuesta inválida al cargar ubicaciones.');
+      if (requestId !== state.ubicacionesVinculoRequestId) return;
+
+      if (!payload.data.length) {
+        body.innerHTML = '<tr><td colspan="3" class="td-vacio">No se encontraron ubicaciones.</td></tr>';
+        return;
+      }
+      body.innerHTML = payload.data.map((ubicacion) => `
+        <tr data-ubicacion-id="${escapeHtml(ubicacion.id)}">
+          <td><input type="radio" name="ubicacion_vincular_factura"></td>
+          <td>${escapeHtml(ubicacion.codigo || '—')}</td>
+          <td>${escapeHtml(ubicacion.nombre)}</td>
+        </tr>
+      `).join('');
+    } catch (error) {
+      if (requestId !== state.ubicacionesVinculoRequestId) return;
+      body.innerHTML = '<tr><td colspan="3" class="td-vacio">No se pudieron cargar las ubicaciones.</td></tr>';
+      toast(`No se pudieron cargar las ubicaciones: ${error.message}`, 'error');
+    }
+  }
+
+  async function cargarSectoresVinculables(ubicacionId) {
+    const sectoresBody = document.getElementById('sectoresVincularFacturaBody');
+    if (!sectoresBody) return;
+    sectoresBody.innerHTML = '<tr><td colspan="2" class="td-vacio">Cargando sectores...</td></tr>';
+    state.sectorVinculoSeleccionado = null;
+
+    try {
+      const response = await fetch(`/facturas/ubicaciones/${encodeURIComponent(ubicacionId)}/sectores-vinculables`, {
+        headers: CrudCommon.jsonHeaders({ 'X-Requested-With': 'XMLHttpRequest' }),
+      });
+      if (!response.ok) throw new Error(`Error HTTP ${response.status}`);
+      const payload = await response.json();
+      if (!Array.isArray(payload.data)) throw new Error('Respuesta inválida al cargar sectores.');
+
+      sectoresBody.innerHTML = '<tr data-sector-id=""><td><input type="radio" name="sector_vincular_factura" checked></td><td>Ubicación general (sin sector)</td></tr>' +
+        payload.data.map((sector) => `
+          <tr data-sector-id="${escapeHtml(sector.id)}">
+            <td><input type="radio" name="sector_vincular_factura"></td>
+            <td>${escapeHtml(sector.nombre)}</td>
+          </tr>
+        `).join('');
+      state.sectorVinculoSeleccionado = null;
+    } catch (error) {
+      sectoresBody.innerHTML = '<tr><td colspan="2" class="td-vacio">No se pudieron cargar los sectores.</td></tr>';
+      toast(`No se pudieron cargar los sectores: ${error.message}`, 'error');
+    }
+  }
+
+  function cerrarModalVincularSucursalFactura() {
+    setModalVisible('modalVincularSucursalFactura', false, true);
+    state.filaVinculoSucursal = null;
+    state.ubicacionVinculoSeleccionada = null;
+    state.sectorVinculoSeleccionado = null;
+  }
+
+  async function abrirModalVincularSucursalFactura(fila) {
+    if (!fila?.isConnected) return;
+    state.filaVinculoSucursal = fila;
+    marcarRenglonVinculoPendiente(fila, true);
+    const buscar = document.getElementById('buscarUbicacionVincularFactura');
+    if (buscar) buscar.value = '';
+    setModalVisible('modalVincularSucursalFactura', true, true);
+    await cargarUbicacionesVinculables();
+    setTimeout(() => buscar?.focus(), 30);
+  }
+
+  function confirmarVinculoSucursalFactura() {
+    const fila = state.filaVinculoSucursal;
+    const ubicacion = state.ubicacionVinculoSeleccionada;
+    if (!fila?.isConnected || !ubicacion) return;
+
+    const sector = state.sectorVinculoSeleccionado;
+    const sectorId = sector?.id ? String(sector.id) : '';
+    const sectorNombre = sector?.nombre || '';
+
+    const inputUbicacion = $('.input-ubicacion-id', fila);
+    const inputSector = $('.input-sector-id', fila);
+    if (inputUbicacion) inputUbicacion.value = String(ubicacion.id);
+    if (inputSector) inputSector.value = sectorId;
+
+    fila.dataset.vinculoSucursalConfirmado = 'true';
+    fila.dataset.ubicacionVinculoResumen = `${ubicacion.codigo ? ubicacion.codigo + ' - ' : ''}${ubicacion.nombre}`;
+    fila.dataset.sectorVinculoResumen = sectorNombre;
+    marcarRenglonVinculoPendiente(fila, false);
+    renderResumenManoObraSucursal(fila, ubicacion, sectorNombre);
+
+    const button = getAltaButton(fila);
+    if (button) {
+      button.disabled = true;
+      button.classList.add('btn-alta-equipo-disabled');
+      button.title = 'Ubicación y sector ya vinculados';
+      button.setAttribute('aria-disabled', 'true');
+    }
+    cerrarModalVincularSucursalFactura();
+    toast(sectorId ? `Ubicación y sector vinculados al renglón.` : `Ubicación vinculada al renglón.`, 'success');
+  }
+
+  function inicializarModalVincularSucursalFactura() {
+    const modal = document.getElementById('modalVincularSucursalFactura');
+    if (!modal || modal.dataset.facturasBound === '1') return;
+    modal.dataset.facturasBound = '1';
+
+    const buscar = document.getElementById('buscarUbicacionVincularFactura');
+    let timer = null;
+    buscar?.addEventListener('input', () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => cargarUbicacionesVinculables(), 250);
+    });
+
+    document.getElementById('ubicacionesVincularFacturaBody')?.addEventListener('click', (event) => {
+      const row = event.target.closest('tr[data-ubicacion-id]');
+      if (!row) return;
+      const radio = $('input[type="radio"]', row);
+      if (radio) radio.checked = true;
+      $$('#ubicacionesVincularFacturaBody tr').forEach((item) => item.classList.toggle('seleccionado', item === row));
+      const cells = $$('td', row);
+      state.ubicacionVinculoSeleccionada = {
+        id: row.dataset.ubicacionId,
+        codigo: cells[1]?.textContent?.trim() === '—' ? '' : (cells[1]?.textContent?.trim() || ''),
+        nombre: cells[2]?.textContent?.trim() || '',
+      };
+      const confirmar = document.getElementById('confirmarVincularSucursalFactura');
+      if (confirmar) confirmar.disabled = false;
+      const seleccionInfo = document.getElementById('ubicacionVincularFacturaSeleccionada');
+      if (seleccionInfo) seleccionInfo.textContent = `Ubicación seleccionada: ${state.ubicacionVinculoSeleccionada.nombre}`;
+      void cargarSectoresVinculables(state.ubicacionVinculoSeleccionada.id);
+    });
+
+    document.getElementById('sectoresVincularFacturaBody')?.addEventListener('click', (event) => {
+      const row = event.target.closest('tr[data-sector-id]');
+      if (!row) return;
+      const radio = $('input[type="radio"]', row);
+      if (radio) radio.checked = true;
+      $$('#sectoresVincularFacturaBody tr').forEach((item) => item.classList.toggle('seleccionado', item === row));
+      const sectorId = row.dataset.sectorId || '';
+      const sectorNombre = $$('td', row)[1]?.textContent?.trim() || '';
+      state.sectorVinculoSeleccionado = sectorId ? { id: sectorId, nombre: sectorNombre } : null;
+      const seleccionInfo = document.getElementById('ubicacionVincularFacturaSeleccionada');
+      if (seleccionInfo && state.ubicacionVinculoSeleccionada) {
+        seleccionInfo.textContent = sectorId
+          ? `Ubicación: ${state.ubicacionVinculoSeleccionada.nombre}. Sector: ${sectorNombre}.`
+          : `Ubicación: ${state.ubicacionVinculoSeleccionada.nombre}. Sin sector seleccionado.`;
+      }
+    });
+
+    document.getElementById('confirmarVincularSucursalFactura')?.addEventListener('click', confirmarVinculoSucursalFactura);
+    document.getElementById('cancelarVincularSucursalFactura')?.addEventListener('click', cerrarModalVincularSucursalFactura);
+    document.getElementById('cerrarModalVincularSucursalFactura')?.addEventListener('click', cerrarModalVincularSucursalFactura);
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) cerrarModalVincularSucursalFactura();
+    });
+  }
+
+  function confirmarVinculoEquipoFactura() {
+    const fila = state.filaVinculoEquipo;
+    const equipo = state.equipoVinculoSeleccionado;
+    if (!fila?.isConnected || !equipo) return;
+
+    const inputId = $('.input-id-codigo-codigo', fila);
+    if (inputId) inputId.value = String(equipo.id);
+    fila.dataset.createdEntityId = String(equipo.id);
+    fila.dataset.vinculoEquipoConfirmado = 'true';
+    fila.dataset.equipoVinculoResumen = `${equipo.id} - ${equipo.serie}`;
+    fila.dataset.equipoVinculoTipo = equipo.tipo || '';
+    renderResumenEquipoVinculado(fila, equipo);
+    marcarRenglonVinculoPendiente(fila, false);
+    fila.classList.add('renglon-completado');
+
+    const button = getAltaButton(fila);
+    if (button) {
+      button.disabled = false;
+      button.classList.remove('btn-alta-equipo-disabled');
+      button.title = 'Cambiar equipo vinculado';
+    }
+    cerrarModalVincularEquipoFactura();
+    toast(`Equipo ${equipo.id} vinculado al renglón.`, 'success');
+  }
+
+  function inicializarModalVincularEquipoFactura() {
+    const modal = document.getElementById('modalVincularEquipoFactura');
+    if (!modal || modal.dataset.facturasBound === '1') return;
+    modal.dataset.facturasBound = '1';
+
+    const buscar = document.getElementById('buscarEquipoVincularFactura');
+    let timer = null;
+    buscar?.addEventListener('input', () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => cargarEquiposVinculables(), 250);
+    });
+
+    document.getElementById('equiposVincularFacturaBody')?.addEventListener('click', (event) => {
+      const row = event.target.closest('tr[data-equipo-id]');
+      if (!row) return;
+      const radio = $('input[type="radio"]', row);
+      if (radio) radio.checked = true;
+      $$('#equiposVincularFacturaBody tr').forEach((item) => item.classList.toggle('seleccionado', item === row));
+      const cells = $$('td', row);
+      state.equipoVinculoSeleccionado = {
+        id: row.dataset.equipoId,
+        serie: cells[2]?.textContent?.trim() || '',
+        tipo: cells[3]?.textContent?.trim() || '',
+      };
+      const confirmar = document.getElementById('confirmarVincularEquipoFactura');
+      if (confirmar) confirmar.disabled = false;
+      const seleccionInfo = document.getElementById('equipoVincularFacturaSeleccionado');
+      if (seleccionInfo) seleccionInfo.textContent = `Equipo seleccionado: ${state.equipoVinculoSeleccionado.id} - ${state.equipoVinculoSeleccionado.serie}`;
+    });
+
+    document.getElementById('confirmarVincularEquipoFactura')?.addEventListener('click', confirmarVinculoEquipoFactura);
+    document.getElementById('cancelarVincularEquipoFactura')?.addEventListener('click', cerrarModalVincularEquipoFactura);
+    document.getElementById('cerrarModalVincularEquipoFactura')?.addEventListener('click', cerrarModalVincularEquipoFactura);
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) cerrarModalVincularEquipoFactura();
+    });
+  }
+
   function obtenerRutaEquiposCrear() {
     const modal = document.getElementById('modalEquipoFactura');
     return modal?.getAttribute('data-route-equipos-crear') || '/equipos/crear';
@@ -1121,7 +1550,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
   }
 
   function forceCerrarTodosLosModales() {
-    ['modalFactura', 'modalVerFactura', 'modalVerFacturaDynamic', 'modalBajaFactura', 'modalProveedor', 'modalConfirmAltaEquiposFactura', 'modalConfirmFacturasAccion'].forEach((id) => {
+    ['modalFactura', 'modalVerFactura', 'modalVerFacturaDynamic', 'modalBajaFactura', 'modalProveedor', 'modalConfirmAltaEquiposFactura', 'modalConfirmFacturasAccion', 'modalVincularEquipoFactura', 'modalVincularSucursalFactura'].forEach((id) => {
       setModalVisible(id, false);
     });
     setModalVisible('modalEquipoFactura', false, true);
@@ -1247,6 +1676,25 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     return formatMoney(toNum(numero));
   }
 
+  function formatearCotizacionDolar(numero) {
+    const n = Number(numero);
+    if (!Number.isFinite(n) || n <= 0) return '—';
+    return n.toLocaleString('es-AR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 6,
+    });
+  }
+
+  function obtenerCotizacionDolarVentaActualCliente() {
+    if (typeof window.getCotizacionDolarVentaActual !== 'function') return null;
+    const venta = Number(window.getCotizacionDolarVentaActual());
+    return Number.isFinite(venta) && venta > 0 ? venta : null;
+  }
+
+  function esModoEdicionFactura() {
+    return (document.getElementById('form_method')?.value || '').toUpperCase() === 'PUT';
+  }
+
   function limitarLongitud(input, maxDigitos) {
     if (input && input.value.length > maxDigitos) input.value = input.value.slice(0, maxDigitos);
   }
@@ -1278,6 +1726,29 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     const fila = select?.closest('tr');
     if (!fila) return;
 
+    if (select.value !== 'mano_obra') {
+      fila.dataset.lastVinculoTriggerHash = '';
+      if (fila.dataset.vinculoEquipoConfirmado === 'true') {
+        fila.dataset.vinculoEquipoConfirmado = 'false';
+        fila.dataset.createdEntityId = '';
+        fila.dataset.equipoVinculoResumen = '';
+        fila.dataset.equipoVinculoTipo = '';
+        limpiarResumenEquipoVinculado(fila);
+        const inputEquipo = $('.input-id-codigo-codigo', fila);
+        if (inputEquipo) inputEquipo.value = '';
+      }
+      if (fila.dataset.vinculoSucursalConfirmado === 'true') {
+        limpiarResumenEquipoVinculado(fila);
+      }
+      fila.dataset.vinculoEquipoPendiente = 'false';
+      fila.dataset.vinculoSucursalConfirmado = 'false';
+      const inputUbicacion = $('.input-ubicacion-id', fila);
+      const inputSector = $('.input-sector-id', fila);
+      if (inputUbicacion) inputUbicacion.value = '';
+      if (inputSector) inputSector.value = '';
+      fila.classList.remove('renglon-vinculo-pendiente', 'renglon-completado');
+    }
+
     const deSelect = $('.input-de', fila);
     if (!deSelect) return;
 
@@ -1286,6 +1757,8 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     deSelect.disabled = opciones.length === 0;
 
     if (!opciones.includes(deSelect.value)) deSelect.value = '';
+    actualizarAccionAltaRenglon(fila);
+    verificarPendientesRestantes();
   }
 
   function calcularSubtotalFila(input) {
@@ -1309,7 +1782,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
   }
 
   function resetearTotales() {
-    const idsTexto = ['importeBonificacionDisplay', 'iva105Display', 'iva21Display', 'netoDisplay', 'totalDisplay'];
+    const idsTexto = ['importeBonificacionDisplay', 'iva105Display', 'iva21Display', 'netoDisplay', 'totalDisplay', 'totalUsdDisplay'];
     const idsHidden = ['importeBonificacion'];
 
     idsTexto.forEach((id) => {
@@ -1321,6 +1794,9 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       const el = document.getElementById(id);
       if (el) el.value = '0.0000';
     });
+
+    const cotizacionEl = document.getElementById('cotizacionDolarDisplay');
+    if (cotizacionEl) cotizacionEl.textContent = '—';
   }
 
   function recalcularTotales() {
@@ -1344,6 +1820,19 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     const neto = subtotalGeneral - importeBonif;
     const total = neto + iva105 + iva21;
 
+    let totalUsd = null;
+    let cotizacionDolar = null;
+
+    if (esModoEdicionFactura()) {
+      const cotGuardada = Number(state.facturaCotizacionDolarGuardada);
+      const totalUsdGuardado = Number(state.facturaTotalUsdGuardado);
+      cotizacionDolar = Number.isFinite(cotGuardada) && cotGuardada > 0 ? cotGuardada : null;
+      totalUsd = Number.isFinite(totalUsdGuardado) ? totalUsdGuardado : null;
+    } else {
+      cotizacionDolar = obtenerCotizacionDolarVentaActualCliente();
+      totalUsd = cotizacionDolar ? (total / cotizacionDolar) : null;
+    }
+
     const assignText = (id, v) => {
       const el = document.getElementById(id);
       if (el) el.textContent = formatearNumero(v);
@@ -1359,11 +1848,27 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     assignText('iva21Display', iva21);
     assignText('netoDisplay', neto);
     assignText('totalDisplay', total);
+    assignText('totalUsdDisplay', totalUsd ?? 0);
     assignHidden('importeBonificacion', importeBonif);
+
+    const totalUsdEl = document.getElementById('totalUsdDisplay');
+    if (totalUsdEl && totalUsd == null) totalUsdEl.textContent = '—';
+
+    const cotizacionEl = document.getElementById('cotizacionDolarDisplay');
+    if (cotizacionEl) cotizacionEl.textContent = formatearCotizacionDolar(cotizacionDolar);
   }
 
   function prepararCamposFacturaParaSubmit() {
     aplicarNormalizacionNumeroFacturaSiCorresponde();
+
+    if (typeof window.normalizeMoneyInputValue === 'function') {
+      $$('#detallesBody tr.detalle-row [data-money-input]').forEach((input) => {
+        input.value = window.normalizeMoneyInputValue(
+          input.value,
+          Number(input.dataset.moneyDecimals)
+        );
+      });
+    }
 
     $$('#detallesBody tr.detalle-row [name]').forEach((el) => {
       if (el.disabled) {
@@ -1436,6 +1941,10 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     return !!fila?.classList.contains('renglon-completado');
   }
 
+  function rowHasLinkedEquipment(fila) {
+    return Number(fila?.dataset.createdEntityId || 0) > 0;
+  }
+
   function bloquearRenglonCompletado(fila) {
     if (!fila || !rowIsCompleted(fila)) return;
     fila.classList.add('renglon-bloqueado');
@@ -1476,12 +1985,33 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     if (!btn) return;
     const pendiente = rowIsPending(fila);
     const requiere = rowRequiresAlta(fila);
-    const habilitado = pendiente || requiere;
+    const vinculoPendiente = fila.dataset.vinculoEquipoPendiente === 'true';
+    const operacion = $('.input-operacion', fila)?.value || '';
+    const de = $('.input-de', fila)?.value || '';
+    const equipoVinculado = de === 'Equipo' && rowHasLinkedEquipment(fila) && operacion === 'mano_obra';
+    const sucursalVinculada = de === 'Sucursal' && fila.dataset.vinculoSucursalConfirmado === 'true' && operacion === 'mano_obra';
+    if (sucursalVinculada) {
+      btn.disabled = true;
+      btn.classList.add('btn-alta-equipo-disabled');
+      btn.title = 'Ubicación y sector ya vinculados';
+      btn.setAttribute('aria-disabled', 'true');
+      return;
+    }
+
+    const habilitado = pendiente || requiere || vinculoPendiente || equipoVinculado;
     btn.disabled = !habilitado;
-    btn.title = pendiente
+    btn.title = equipoVinculado
+      ? 'Cambiar equipo vinculado'
+      : (vinculoPendiente
+      ? (de === 'Sucursal'
+        ? 'Vincular ubicación al renglón'
+        : 'Vincular equipo al renglón')
+      : (pendiente
       ? 'Continuar alta de equipos pendiente'
-      : (requiere ? 'Dar de alta equipo' : 'Disponible cuando el renglón requiera alta');
+      : (requiere ? 'Dar de alta equipo' : 'Disponible cuando el renglón requiera alta')));
     btn.classList.toggle('btn-alta-equipo-disabled', !habilitado);
+    if (habilitado) btn.removeAttribute('aria-disabled');
+    else btn.setAttribute('aria-disabled', 'true');
   }
 
   function marcarRenglonRequiereAlta(fila, requiere = true) {
@@ -1495,11 +2025,18 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     const filas = $$('#detallesBody tr.detalle-row');
     const hayPendiente = filas.some((fila) => rowIsPending(fila));
     const hayRequiereAlta = filas.some((fila) => rowRequiresAlta(fila));
-    const bloqueado = hayPendiente || hayRequiereAlta;
+    const hayVinculoEquipoPendiente = filas.some((fila) => {
+      const operacion = $('.input-operacion', fila)?.value || '';
+      const de = $('.input-de', fila)?.value || '';
+      if (operacion !== 'mano_obra' || de === '') return false;
+      if (de === 'Sucursal') return fila.dataset.vinculoSucursalConfirmado !== 'true';
+      return de === 'Equipo' && !rowHasLinkedEquipment(fila);
+    });
+    const bloqueado = hayPendiente || hayRequiereAlta || hayVinculoEquipoPendiente;
     const btn = getAddRowButton();
     if (btn) {
       btn.disabled = bloqueado;
-      btn.title = bloqueado ? 'No podés agregar renglones hasta dar de alta el equipo del renglón actual' : '';
+      btn.title = bloqueado ? 'No podés agregar renglones hasta completar el alta o vincular el equipo del renglón actual' : '';
     }
     return bloqueado;
   }
@@ -1532,17 +2069,19 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     setModalVisible('modalConfirmAltaEquiposFactura', false, true);
   }
 
-  function iniciarAltaParaFila(fila) {
+  async function iniciarAltaParaFila(fila) {
     if (!fila || !fila.isConnected) return;
 
     const rowIndex = parseInt(fila.dataset.index || '0', 10);
     const cantidadRaw = toNum($('.input-cantidad', fila)?.value);
     const cantidad = Math.max(1, Math.trunc(cantidadRaw));
     const precioRenglon = toNum($('.input-precio', fila)?.value);
-    const precioPorEquipo = cantidad > 0 ? (precioRenglon / cantidad) : 0;
+    const porcentajeIva = toNum($('.input-iva', fila)?.value);
+    const precioPorEquipo = precioRenglon * (1 + Math.max(0, porcentajeIva) / 100);
     const concepto = ($('.input-concepto', fila)?.value || '').trim();
     const entityType = getAltaEntityType(fila);
     if (!entityType) return;
+    const tieneSeries = entityType === 'Material' ? await preguntarMaterialTieneSeries() : false;
 
     const proxy = `detalle_row_${rowIndex}_${Date.now()}`;
     window.equiposCreadosPorDetalle = window.equiposCreadosPorDetalle || {};
@@ -1550,6 +2089,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
 
     fila.dataset.pendiente = 'true';
     fila.dataset.iddetalleproxy = proxy;
+    fila.dataset.materialTieneSeries = tieneSeries ? 'true' : 'false';
     fila.classList.add('renglon-pendiente');
     marcarRenglonRequiereAlta(fila, false);
 
@@ -1571,6 +2111,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       concepto,
       cantidad,
       precioUnitario: precioRenglon,
+      tieneSeries,
     }] : [];
     state.indiceAltaActual = 0;
 
@@ -1580,7 +2121,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     else mostrarModalAltaActual(true);
   }
 
-  function reanudarAltaParaFila(fila) {
+  async function reanudarAltaParaFila(fila) {
     if (!fila || !fila.isConnected || !rowIsPending(fila)) return false;
 
     const proxy = fila.dataset.iddetalleproxy;
@@ -1593,8 +2134,10 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     const entityType = tracker?.entityType || getAltaEntityType(fila);
     const total = Math.max(1, Math.trunc(tracker?.total || toNum($('.input-cantidad', fila)?.value) || 1));
     const precioRenglon = toNum($('.input-precio', fila)?.value);
-    const precioPorEquipo = total > 0 ? (precioRenglon / total) : 0;
+    const porcentajeIva = toNum($('.input-iva', fila)?.value);
+    const precioPorEquipo = precioRenglon * (1 + Math.max(0, porcentajeIva) / 100);
     const creados = Math.max(0, Math.trunc(Math.max(tracker?.creados || 0, entityType === 'Equipo' ? resumenCount : resumenAltas)));
+    const tieneSeries = fila.dataset.materialTieneSeries === 'true';
 
     state.renglonPendienteActualIndex = parseInt(fila.dataset.index || '0', 10);
     state.equiposPendientes = Array.from({ length: entityType === 'Equipo' ? total : 0 }, (_, i) => ({
@@ -1610,6 +2153,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       concepto,
       cantidad: Math.max(1, Math.trunc(toNum($('.input-cantidad', fila)?.value) || 1)),
       precioUnitario: precioRenglon,
+      tieneSeries,
     }] : [];
     state.indiceAltaActual = 0;
 
@@ -1629,7 +2173,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
 
     setModalVisible('modalConfirmAltaEquiposFactura', false, true);
     state.confirmFilaPendiente = null;
-    iniciarAltaParaFila(fila);
+    void iniciarAltaParaFila(fila);
   }
 
   function mostrarAlertaCrearEntidad(fila) {
@@ -1675,14 +2219,76 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       (inputs.concepto?.value || '').trim(),
       toNum(inputs.iva?.value || 0),
     ].join('|');
-    let alertaTimer = null;
+    const detectorState = { alertaTimer: null, vinculoTimer: null };
+    estadoDetectorRenglones.set(fila, detectorState);
 
     const trigger = () => {
-      if (rowIsCompleted(fila)) return;
-      if (rowIsPending(fila)) return;
+      const operacion = inputs.operacion?.value || '';
+      if (operacion === 'mano_obra') {
+        verificarPendientesRestantes();
+        const deActual = inputs.de?.value || '';
+        if (deActual === 'Equipo' && fila.dataset.vinculoSucursalConfirmado === 'true') {
+          fila.dataset.vinculoSucursalConfirmado = 'false';
+          const inputUbicacion = $('.input-ubicacion-id', fila);
+          const inputSector = $('.input-sector-id', fila);
+          if (inputUbicacion) inputUbicacion.value = '';
+          if (inputSector) inputSector.value = '';
+          limpiarResumenEquipoVinculado(fila);
+        }
+        if (deActual === 'Sucursal' && rowHasLinkedEquipment(fila)) {
+          fila.dataset.createdEntityId = '';
+          fila.dataset.vinculoEquipoConfirmado = 'false';
+          const inputEquipo = $('.input-id-codigo-codigo', fila);
+          if (inputEquipo) inputEquipo.value = '';
+          limpiarResumenEquipoVinculado(fila);
+        }
+        if (deActual === 'Equipo' && rowHasLinkedEquipment(fila)) return;
+        if (deActual === 'Sucursal' && fila.dataset.vinculoSucursalConfirmado === 'true') return;
+        if (!inputs.de?.value) {
+          if (detectorState.vinculoTimer) clearTimeout(detectorState.vinculoTimer);
+          fila.dataset.lastVinculoTriggerHash = '';
+          if (fila.dataset.vinculoEquipoPendiente === 'true') {
+            marcarRenglonVinculoPendiente(fila, false);
+          }
+          verificarPendientesRestantes();
+          return;
+        }
+        if (fila.dataset.vinculoEquipoPendiente === 'true') return;
+        const completa = Boolean(
+          String(inputs.concepto?.value || '').trim()
+          && toNum(inputs.cantidad?.value) >= 1
+          && toNum(inputs.precio?.value) > 0
+        );
+        if (!completa) {
+          if (detectorState.vinculoTimer) clearTimeout(detectorState.vinculoTimer);
+          fila.dataset.lastVinculoTriggerHash = '';
+          verificarPendientesRestantes();
+          return;
+        }
+
+        const hash = getHash();
+        if (fila.dataset.lastVinculoTriggerHash === hash) return;
+        fila.dataset.lastVinculoTriggerHash = hash;
+        if (detectorState.vinculoTimer) clearTimeout(detectorState.vinculoTimer);
+        detectorState.vinculoTimer = setTimeout(() => {
+          if (!fila.isConnected) return;
+          if (inputs.de?.value === 'Equipo' && rowHasLinkedEquipment(fila)) return;
+          if (inputs.de?.value === 'Sucursal' && fila.dataset.vinculoSucursalConfirmado === 'true') return;
+          if (fila.dataset.lastVinculoTriggerHash !== hash) return;
+          if (inputs.de?.value === 'Sucursal') {
+            void abrirModalVincularSucursalFactura(fila);
+          } else {
+            void solicitarVinculoEquipoFactura(fila);
+          }
+        }, 700);
+        return;
+      }
+
+      if (detectorState.vinculoTimer) clearTimeout(detectorState.vinculoTimer);
+      if (rowIsCompleted(fila) || rowIsPending(fila)) return;
       const cumple = verificarRenglonCompletoParaAlta(inputs);
       if (!cumple) {
-        if (alertaTimer) clearTimeout(alertaTimer);
+        if (detectorState.alertaTimer) clearTimeout(detectorState.alertaTimer);
         fila.dataset.lastTriggerHash = '';
         marcarRenglonRequiereAlta(fila, false);
         verificarPendientesRestantes();
@@ -1691,13 +2297,13 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       const hash = getHash();
       if (fila.dataset.lastTriggerHash === hash) return;
       fila.dataset.lastTriggerHash = hash;
-      if (alertaTimer) clearTimeout(alertaTimer);
+      if (detectorState.alertaTimer) clearTimeout(detectorState.alertaTimer);
       // Timeout para no interrumpir cuando el usuario recién termina de cargar precio.
-      alertaTimer = setTimeout(() => {
+      detectorState.alertaTimer = setTimeout(() => {
         if (!fila.isConnected || rowIsPending(fila)) return;
         if (fila.dataset.lastTriggerHash !== hash) return;
         mostrarAlertaCrearEntidad(fila);
-      }, 1200);
+      }, 2500);
     };
 
     // Flexible: no disparar mientras escribe, solo al confirmar/terminar el campo.
@@ -1731,9 +2337,8 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
         <input type="text" name="detalles[${index}][concepto]" maxlength="150" class="form-control input-concepto" required>
       </td>
       <td>
-        <input type="number" name="detalles[${index}][precioUnitario]" value="0" min="0" step="0.0001"
-          class="form-control input-precio text-right"
-          onchange="calcularSubtotalFila(this)" oninput="calcularSubtotalFila(this)" required>
+        <input type="text" inputmode="decimal" name="detalles[${index}][precioUnitario]" value="" data-money-input="true" data-money-decimals="4"
+          class="form-control input-precio text-right" required>
       </td>
       <td>
         <select name="detalles[${index}][porcentajeIva]" class="form-control input-iva" onchange="recalcularTotales()" oninput="recalcularTotales()">
@@ -1750,6 +2355,8 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       <td>
         <input type="text" name="detalles[${index}][obra]" maxlength="100" class="form-control input-obra">
         <input type="hidden" name="detalles[${index}][idCodigoCodigo]" class="input-id-codigo-codigo" value="">
+        <input type="hidden" name="detalles[${index}][ubicacion_id]" class="input-ubicacion-id" value="">
+        <input type="hidden" name="detalles[${index}][sector_id]" class="input-sector-id" value="">
       </td>
       <td>
         <input type="text" class="form-control input-subtotal text-right" value="0,00" readonly>
@@ -1769,7 +2376,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
   }
 
   function agregarDetalleFila() {
-    if (verificarPendientesRestantes()) {
+    if (!state.cargandoDetallesFactura && verificarPendientesRestantes()) {
       toast('Complete equipos del renglón pendiente primero', 'warning');
       return false;
     }
@@ -1783,7 +2390,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       const concepto = ($('.input-concepto', fila)?.value || '').trim();
       const precio = toNum($('.input-precio', fila)?.value);
 
-      if (!operacion || !de || !concepto || cantidad < 1 || precio <= 0) return true;
+      if (!operacion || !concepto || cantidad < 1 || precio <= 0) return true;
       if (operacion === 'compra' && ['Equipo', 'Herramienta', 'Material'].includes(de)) return !rowIsCompleted(fila);
       return false;
     });
@@ -1796,7 +2403,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     const tbody = document.getElementById('detallesBody');
     if (!tbody) return false;
 
-    const index = tbody.children.length;
+    const index = filas.length;
     const fila = document.createElement('tr');
     fila.className = 'detalle-row';
     fila.dataset.index = String(index);
@@ -1814,6 +2421,10 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       $$('[name^="detalles["]', fila).forEach((el) => {
         el.name = el.name.replace(/detalles\[\d+\]/, `detalles[${index}]`);
       });
+      const resumenVinculado = fila.nextElementSibling;
+      if (resumenVinculado?.classList.contains('detalle-row-equipo-vinculado')) {
+        resumenVinculado.dataset.parentIndex = String(index);
+      }
     });
     aplicarBloqueoRenglonesCompletados();
   }
@@ -1873,6 +2484,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     }
     if (proxy) limpiarResumenEquiposPorProxy(proxy);
     if (proxy) limpiarResumenAltasPorProxy(proxy);
+    limpiarResumenEquipoVinculado(fila);
 
     fila.remove();
     renumerarIndicesFilas();
@@ -1885,12 +2497,21 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
   function abrirAltaEquipoPendiente(btn) {
     const fila = btn?.closest('tr');
     if (!fila) return;
+    if ($('.input-operacion', fila)?.value === 'mano_obra') {
+      if ($('.input-de', fila)?.value === 'Sucursal') {
+        if (fila.dataset.vinculoSucursalConfirmado === 'true') return;
+        void abrirModalVincularSucursalFactura(fila);
+      } else {
+        void abrirModalVincularEquipoFactura(fila);
+      }
+      return;
+    }
     if (rowIsPending(fila)) {
-      reanudarAltaParaFila(fila);
+      void reanudarAltaParaFila(fila);
       return;
     }
     state.confirmFilaPendiente = null;
-    iniciarAltaParaFila(fila);
+    void iniciarAltaParaFila(fila);
   }
 
   function abrirModalCrear() {
@@ -1913,6 +2534,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     if (title) title.textContent = 'Nueva Factura';
     if (submit) submit.textContent = 'Guardar';
     if (tbody) tbody.innerHTML = '';
+    state.cargandoDetallesFactura = false;
 
     state.equiposPendientes = [];
     state.altasPendientes = [];
@@ -1920,6 +2542,8 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     state.indiceAltaActual = 0;
     state.datosEquipoAnterior = null;
     state.datosAltaAnterior = null;
+    state.facturaCotizacionDolarGuardada = null;
+    state.facturaTotalUsdGuardado = null;
 
     window.equiposPorCrear = [];
     window.idFacturaActual = null;
@@ -1955,9 +2579,17 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     setVal('porcentajeBonificacion', data.porcentajeBonificacion || 0);
     setVal('idProveedor', data.idProveedor);
 
+    const cotizacionGuardada = Number(data.cotizacionDolar);
+    const totalUsdGuardado = Number(data.totalUsd);
+    state.facturaCotizacionDolarGuardada = Number.isFinite(cotizacionGuardada) && cotizacionGuardada > 0
+      ? cotizacionGuardada
+      : null;
+    state.facturaTotalUsdGuardado = Number.isFinite(totalUsdGuardado) ? totalUsdGuardado : null;
+
     const tbody = document.getElementById('detallesBody');
     if (!tbody) return;
     tbody.innerHTML = '';
+    state.cargandoDetallesFactura = true;
     window.equiposCreadosPorDetalle = {};
     window.equiposResumenPorDetalle = {};
     window.altasResumenPorDetalle = {};
@@ -1989,11 +2621,41 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       assign('.input-cantidad', detalle.cantidad || 1);
       assign('.input-concepto', detalle.concepto || '');
       assign('.input-precio', detalle.precioUnitario || 0);
+      if (typeof window.formatMoneyInput === 'function') {
+        window.formatMoneyInput($('.input-precio', fila));
+      }
       assign('.input-iva', detalle.porcentajeIva || '');
       assign('.input-bonif', detalle.porcentajeDto || 0);
       assign('.input-obra', detalle.obra || '');
-      if (detalle.idCodigoCodigo != null && String(detalle.idCodigoCodigo).trim() !== '') {
+      assign('.input-ubicacion-id', detalle.ubicacionVinculada?.id || '');
+      assign('.input-sector-id', detalle.sectorVinculado?.id || '');
+      const idEquipoVinculado = Number(detalle.idCodigoCodigo || 0);
+      if (idEquipoVinculado > 0) {
         fila.dataset.createdEntityId = String(detalle.idCodigoCodigo);
+        if (detalle.operacion === 'mano_obra') {
+          fila.dataset.vinculoEquipoConfirmado = 'true';
+          fila.classList.add('renglon-completado');
+          if (detalle.equipoVinculado) {
+            fila.dataset.equipoVinculoResumen = `${detalle.equipoVinculado.id} - ${detalle.equipoVinculado.serie}`;
+            fila.dataset.equipoVinculoTipo = detalle.equipoVinculado.tipo || '';
+            renderResumenEquipoVinculado(fila, detalle.equipoVinculado);
+          }
+        }
+      } else if (detalle.operacion === 'mano_obra' && detalle.de === 'Sucursal') {
+        if (detalle.ubicacionVinculada) {
+          fila.dataset.vinculoSucursalConfirmado = 'true';
+          fila.dataset.ubicacionVinculoResumen = `${detalle.ubicacionVinculada.codigo ? detalle.ubicacionVinculada.codigo + ' - ' : ''}${detalle.ubicacionVinculada.nombre}`;
+          fila.dataset.sectorVinculoResumen = detalle.sectorVinculado?.nombre || '';
+          renderResumenManoObraSucursal(
+            fila,
+            detalle.ubicacionVinculada,
+            detalle.sectorVinculado?.nombre || ''
+          );
+        } else {
+          marcarRenglonVinculoPendiente(fila, true);
+        }
+      } else if (detalle.operacion === 'mano_obra' && detalle.de) {
+        marcarRenglonVinculoPendiente(fila, true);
       }
 
       calcularSubtotalFila($('.input-cantidad', fila));
@@ -2054,7 +2716,22 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       }
     });
 
+    state.cargandoDetallesFactura = false;
+    $$('#detallesBody tr.detalle-row').forEach((fila) => {
+      actualizarAccionAltaRenglon(fila);
+      const operacion = $('.input-operacion', fila)?.value || '';
+      const de = $('.input-de', fila)?.value || '';
+      if (operacion === 'mano_obra' && de !== '') {
+        if (de === 'Sucursal' && fila.dataset.vinculoSucursalConfirmado !== 'true') {
+          marcarRenglonVinculoPendiente(fila, true);
+        } else if (de === 'Equipo' && !rowHasLinkedEquipment(fila)) {
+          marcarRenglonVinculoPendiente(fila, true);
+        }
+      }
+    });
+
     aplicarBloqueoRenglonesCompletados();
+    verificarPendientesRestantes();
 
     recalcularTotales();
 
@@ -2154,10 +2831,13 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
           const equipos = item.equipos || [];
           const herramientas = item.herramientas || [];
           const materiales = item.materiales || [];
+          const operacionLabel = d.operacion === 'mano_obra'
+            ? 'Mano de obra'
+            : (d.operacion === 'compra' ? 'Compra' : d.operacion || '');
           
           detailsReadonly += `
             <tr class="detalle-row factura-detalle-readonly-row">
-              <td><input type="text" class="form-control" value="${escapeHtml(d.operacion || '')}" readonly></td>
+              <td><input type="text" class="form-control" value="${escapeHtml(operacionLabel)}" readonly></td>
               <td><input type="text" class="form-control" value="${escapeHtml(d.de || '')}" readonly></td>
               <td><input type="text" class="form-control text-right" value="${escapeHtml(d.cantidad || 0)}" readonly></td>
               <td><input type="text" class="form-control" value="${escapeHtml(d.concepto || '')}" readonly></td>
@@ -2171,16 +2851,29 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
           
           // Resumen altas (verde como en edición)
           if (equipos.length > 0) {
-            let equiposHtml = equipos.map(e => `
+            const equiposHtml = equipos.map((e) => `
               <div style="padding: 2px 0;">
-                <strong>Equipo:</strong> ID ${e.id} - ${e.serie} - ${e.tipo}
+                <strong>Equipo:</strong> ID ${escapeHtml(e.id)} - ${escapeHtml(e.serie)} - ${escapeHtml(e.tipo)}
               </div>
             `).join('');
 
             detailsReadonly += `
               <tr class="detalle-row-equipos-readonly">
-                <td colspan="9" style="padding: 5px 10px; background: #e8f5e8; font-size: 0.85em;">
+                <td colspan="9">
                   ${equiposHtml}
+                </td>
+              </tr>
+            `;
+          }
+
+          if (d.operacion === 'mano_obra' && d.equipoVinculado) {
+            const equipo = d.equipoVinculado;
+            detailsReadonly += `
+              <tr class="detalle-row-equipos-readonly">
+                <td colspan="9">
+                  <div style="padding: 2px 0;">
+                    <strong>Equipo vinculado:</strong> ID ${escapeHtml(equipo.id)} - ${escapeHtml(equipo.serie)} - ${escapeHtml(equipo.tipo)}
+                  </div>
                 </td>
               </tr>
             `;
@@ -2282,13 +2975,6 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
                   <tbody>${detailsReadonly}</tbody>
                 </table>
               ` : '<div class="factura-detalle-vacio">Esta factura no tiene renglones cargados.</div>'}
-              ${detallesConAltas.length === 0 ? '' : `
-                <style>
-                  .detalle-row-equipos-readonly {
-                    border-left: 4px solid #28a745;
-                  }
-                </style>
-              `}
             </div>
 
             <div class="totales-panel-redisenado factura-detalle-totales">
@@ -2329,6 +3015,14 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
                     <div class="totales-display total-final">
                       <span class="label">TOTAL</span>
                       <span class="valor">${formatearNumero(data.total)}</span>
+                    </div>
+                    <div class="totales-display total-final">
+                      <span class="label">TOTAL USD</span>
+                      <span class="valor">${data.totalUsd != null ? formatearNumero(data.totalUsd) : '—'}</span>
+                    </div>
+                    <div class="totales-display">
+                      <span class="label">Cotización USD</span>
+                      <span class="valor">${data.cotizacionDolar != null ? formatearCotizacionDolar(data.cotizacionDolar) : '—'}</span>
                     </div>
                   </div>
                 </div>
@@ -2404,6 +3098,85 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     updateFacturaToolbarState();
   }
 
+  function actualizarFilaFactura(factura, crear) {
+    const tbody = document.querySelector('#tablaFacturas tbody');
+    if (!tbody) return null;
+    let row = Array.from(tbody.querySelectorAll('tr[data-id]')).find((candidate) =>
+      String(candidate.dataset.id) === String(factura.idFactura)
+    );
+
+    if (!row && crear) {
+      tbody.querySelector('.td-vacio')?.closest('tr')?.remove();
+      row = document.createElement('tr');
+      ['id', 'numero', 'fecha', 'proveedor', 'total', 'observacion'].forEach((field) => {
+        const cell = document.createElement('td');
+        cell.dataset.field = field;
+        if (field === 'numero' || field === 'total') {
+          cell.appendChild(document.createElement('strong'));
+        }
+        row.appendChild(cell);
+      });
+      row.addEventListener('click', () => selectFacturaRow(row));
+      row.addEventListener('dblclick', () => verDetalles(row.dataset.id));
+      tbody.appendChild(row);
+    }
+    if (!row) return null;
+
+    row.dataset.id = factura.idFactura;
+    row.dataset.numero = factura.numero || '';
+    row.dataset.proveedor = factura.proveedor || 'N/A';
+    row.dataset.estado = factura.estado || '';
+    row.dataset.fecha = factura.fecha || '';
+    row.dataset.total = factura.total ?? 0;
+    row.dataset.observacion = factura.observacion || '';
+    row.dataset.idProveedor = factura.idProveedor || '';
+
+    const fecha = factura.fecha ? formatDateAr(factura.fecha) : '-';
+    const total = Number(factura.total || 0).toLocaleString('es-AR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const observacion = Array.from(String(factura.observacion || ''));
+    const observacionLimitada = observacion.length > 30
+      ? `${observacion.slice(0, 27).join('')}...`
+      : observacion.join('');
+    const values = {
+      id: factura.idFactura,
+      numero: factura.numero || '',
+      fecha,
+      proveedor: factura.proveedor || 'N/A',
+      total,
+      observacion: observacionLimitada,
+    };
+    Object.entries(values).forEach(([field, value]) => {
+      const cell = row.querySelector(`[data-field="${field}"]`);
+      if (!cell) return;
+      const strong = cell.querySelector('strong');
+      if (strong) strong.textContent = value;
+      else cell.textContent = value;
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    const column = params.get('column') || 'idFactura';
+    const direction = params.get('order') || 'desc';
+    const rowValue = (candidate) => {
+      if (column === 'numero') return candidate.dataset.numero || '';
+      if (column === 'fecha') return candidate.dataset.fecha || '';
+      if (column === 'total') return Number(candidate.dataset.total || 0);
+      return Number(candidate.dataset.id || 0);
+    };
+    const rows = Array.from(tbody.querySelectorAll('tr[data-id]'));
+    rows.sort((a, b) => {
+      const aValue = rowValue(a);
+      const bValue = rowValue(b);
+      const compare = typeof aValue === 'number' && typeof bValue === 'number'
+        ? aValue - bValue
+        : String(aValue).localeCompare(String(bValue), 'es');
+      return direction === 'asc' ? compare : -compare;
+    }).forEach((sortedRow) => tbody.appendChild(sortedRow));
+    return row;
+  }
+
   function initFacturaToolbar() {
     const page = document.querySelector('.facturas-container');
     if (!page || page.dataset.facturaToolbarBound === '1') return;
@@ -2470,18 +3243,31 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
         
         if (!confirmado) return;
 
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = `/facturas/${row.dataset.id}/baja`;
-        form.innerHTML = `
-          <input type="hidden" name="_token" value="${csrfToken()}">
-          <input type="hidden" name="_method" value="DELETE">
-          ${confirmarEliminarEquipos ? '<input type="hidden" name="eliminar_equipos" value="1">' : ''}
-        `;
-        document.body.appendChild(form);
-        form.submit();
+        const deleteResponse = await fetch(`/facturas/${row.dataset.id}/baja`, {
+          method: 'DELETE',
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': csrfToken(),
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: JSON.stringify({ eliminar_equipos: confirmarEliminarEquipos }),
+        });
+        const result = await deleteResponse.json();
+        if (!deleteResponse.ok || !result.success) {
+          throw new Error(result.message || 'No se pudo eliminar la factura');
+        }
+        row.remove();
+        selectFacturaRow(null);
+        document.querySelector('#tablaFacturas tbody .td-vacio')?.remove();
+        if (!document.querySelector('#tablaFacturas tbody tr[data-id]')) {
+          const emptyRow = document.createElement('tr');
+          emptyRow.innerHTML = '<td colspan="6" class="td-vacio">No hay facturas registradas. Comienza creando una nueva factura.</td>';
+          document.querySelector('#tablaFacturas tbody')?.appendChild(emptyRow);
+        }
+        toast(result.message || 'Factura eliminada correctamente', 'success');
       } catch (error) {
-        toast('Error al verificar equipos: ' + error.message, 'error');
+        toast('Error: ' + (error.message || 'No se pudo procesar la factura'), 'error');
       }
     });
 
@@ -2496,23 +3282,26 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     }
   }
 
+  let equipoFacturaMarcasRequestId = 0;
+  let equipoFacturaModelosRequestId = 0;
+
   function cargarMarcasFacturaPorTipoYSeleccionar(idTipo, idMarca = null, callback = null) {
     const select = document.getElementById('equipoFacturaIdMarca');
     if (!select) return;
 
+    const requestId = ++equipoFacturaMarcasRequestId;
     let url = '/marcas/api';
     if (idTipo) {
       url += `?idTipo=${encodeURIComponent(idTipo)}`;
     }
 
-    // ANTI-DUPLICADOS marcas
     select.innerHTML = '<option value="">— Seleccionar marca —</option>';
-    if (select.dataset.loading === '1') return;
     select.dataset.loading = '1';
 
     fetch(url, { headers: CrudCommon.jsonHeaders() })
       .then((r) => r.json())
       .then((rows) => {
+        if (requestId !== equipoFacturaMarcasRequestId) return;
         rows.forEach((m) => {
           const opt = document.createElement('option');
           opt.value = m.idMarca;
@@ -2520,10 +3309,11 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
           select.appendChild(opt);
         });
         if (idMarca) select.value = String(idMarca);
-        if (typeof callback === 'function') callback();
         select.dataset.loading = '0';
+        if (typeof callback === 'function') callback();
       })
       .catch(() => {
+        if (requestId !== equipoFacturaMarcasRequestId) return;
         select.dataset.loading = '0';
         toast('Error al cargar marcas', 'error');
       });
@@ -2533,19 +3323,19 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     const select = document.getElementById('equipoFacturaIdModelo');
     if (!select) return;
 
-    // ANTI-DUPLICADOS: Clear siempre + dataset lock
+    const requestId = ++equipoFacturaModelosRequestId;
     select.innerHTML = '<option value="">— Seleccionar modelo —</option>';
-    if (select.dataset.loading === '1') return;
-    select.dataset.loading = '1';
 
     if (!idMarca || !idTipo) {
       select.dataset.loading = '0';
       return;
     }
 
+    select.dataset.loading = '1';
     fetch(`/modelos/marca/${idMarca}/tipo/${idTipo}`, { headers: CrudCommon.jsonHeaders() })
       .then((r) => r.json())
       .then((rows) => {
+        if (requestId !== equipoFacturaModelosRequestId) return;
         rows.forEach((m) => {
           const opt = document.createElement('option');
           opt.value = m.idModelo;
@@ -2555,15 +3345,23 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
         if (idModelo) select.value = String(idModelo);
         select.dataset.loading = '0';
       })
-      .catch(() => toast('Error al cargar modelos', 'error'));
+      .catch(() => {
+        if (requestId !== equipoFacturaModelosRequestId) return;
+        select.dataset.loading = '0';
+        toast('Error al cargar modelos', 'error');
+      });
   }
 
-  function cargarSectoresPorUbicacionYSeleccionar(idUbicacion, idSector = null) {
+  function cargarSectoresPorUbicacionYSeleccionar(idUbicacion, idSector = null, callback = null) {
     const select = document.getElementById('equipoFacturaSectorId');
     if (!select) return;
 
     select.innerHTML = '<option value="">— Sin especificar —</option>';
-    if (!idUbicacion) return;
+    if (!idUbicacion) {
+      cargarPuestosFacturaPorUbicacionSector('', '', null);
+      if (typeof callback === 'function') callback();
+      return;
+    }
 
     fetch(`/api/sectores/ubicacion/${idUbicacion}`, { headers: CrudCommon.jsonHeaders() })
       .then((r) => r.json())
@@ -2574,9 +3372,55 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
           opt.textContent = s.nombre;
           select.appendChild(opt);
         });
-        if (idSector) select.value = idSector;
+        if (idSector) select.value = String(idSector);
+        cargarPuestosFacturaPorUbicacionSector(idUbicacion, select.value || '', null);
+        if (typeof callback === 'function') callback();
       })
       .catch(() => toast('Error al cargar sectores', 'error'));
+  }
+
+  function cargarPuestosFacturaPorUbicacionSector(idUbicacion, idSector, idPuesto = null) {
+    const select = document.getElementById('equipoFacturaPuestoId');
+    const hint = document.getElementById('equipoFacturaPuestoHint');
+    if (!select) return;
+
+    const setHint = (text, required) => {
+      if (hint) hint.textContent = text;
+      select.required = !!required;
+    };
+
+    select.innerHTML = '<option value="">— Sin especificar —</option>';
+    select.value = '';
+    select.disabled = true;
+    setHint('Seleccione ubicación y sector para ver puestos.', false);
+
+    if (!idUbicacion || !idSector) return;
+
+    fetch(`/api/puestos/ubicacion/${encodeURIComponent(idUbicacion)}/sector/${encodeURIComponent(idSector)}`, {
+      headers: CrudCommon.jsonHeaders(),
+    })
+      .then((r) => r.json())
+      .then((rows) => {
+        const puestos = Array.isArray(rows) ? rows : [];
+        if (!puestos.length) {
+          setHint('Este sector no tiene puestos creados.', false);
+          return;
+        }
+
+        puestos.forEach((puesto) => {
+          const opt = document.createElement('option');
+          opt.value = puesto.id;
+          opt.textContent = puesto.nombre || `Puesto #${puesto.id}`;
+          select.appendChild(opt);
+        });
+
+        select.disabled = false;
+        setHint('Seleccione el puesto donde se ubicará el equipo.', true);
+        if (idPuesto && Array.from(select.options).some((o) => String(o.value) === String(idPuesto))) {
+          select.value = String(idPuesto);
+        }
+      })
+      .catch(() => setHint('No se pudieron cargar los puestos.', false));
   }
 
   function cargarModelosFactura(idMarca) {
@@ -3005,6 +3849,9 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       proveedorIdField: 'materialFacturaProveedorId',
       proveedorNombreField: 'materialFacturaProveedorNombre',
       precioUnitarioField: 'materialFacturaPrecioUnitario',
+      tieneSeriesField: 'materialFacturaTieneSeries',
+      seriesGroupId: 'materialFacturaSeriesGrupo',
+      seriesField: 'materialFacturaSeries',
       createUrl: '/materiales/crear',
       apiFamilias: '/materiales/api/familias',
       apiTipificaciones: '/materiales/api/tipificaciones',
@@ -3102,6 +3949,45 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     await cargarOpcionesAltaFactura(config, 'modelos', tipo === 'modelo' ? creada.id : '');
   }
 
+  function contarSeriesMaterialFactura(value) {
+    return String(value || '').split(/-+/).map((s) => s.trim()).filter(Boolean).length;
+  }
+
+  function configurarModalMaterialSeries(alta, config) {
+    if (config.entityType !== 'Material') return;
+
+    const tieneSeries = !!alta?.tieneSeries;
+    const stock = document.getElementById(config.stockId);
+    const tipificacion = document.getElementById(config.tipificacionId);
+    const seriesGroup = document.getElementById(config.seriesGroupId);
+    const series = document.getElementById(config.seriesField);
+    const hidden = document.getElementById(config.tieneSeriesField);
+
+    if (hidden) hidden.value = tieneSeries ? '1' : '0';
+    if (seriesGroup) seriesGroup.hidden = !tieneSeries;
+    if (series) {
+      series.required = tieneSeries;
+      series.value = '';
+    }
+    if (stock) {
+      stock.readOnly = tieneSeries;
+      stock.value = tieneSeries ? '0' : Number(alta?.cantidad || 0).toFixed(4);
+    }
+    if (tipificacion) {
+      tipificacion.required = !tieneSeries;
+    }
+  }
+
+  async function preguntarMaterialTieneSeries() {
+    return confirmarAccion({
+      titulo: 'Series de materiales',
+      texto: '¿Estos materiales contienen número de serie?',
+      textoAceptar: 'Sí',
+      textoCancelar: 'No',
+      peligro: false,
+    });
+  }
+
   async function mostrarModalAltaActual(forceOpen = false) {
     if (!state.altasPendientes.length || state.indiceAltaActual >= state.altasPendientes.length) {
       if (forceOpen) finalizarColaEquipos();
@@ -3135,6 +4021,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     if (config.tipificacionId) {
       window.HMCommon.fillSelect(document.getElementById(config.tipificacionId), [], '— Seleccionar —', '');
     }
+    configurarModalMaterialSeries(alta, config);
     window.HMCommon.fillSelect(document.getElementById(config.marcaId), [], '— Seleccionar marca —', '');
     window.HMCommon.fillSelect(document.getElementById(config.modeloId), [], '— Seleccionar modelo —', '');
 
@@ -3186,7 +4073,10 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     const d = state.datosEquipoAnterior;
     const set = (id, value) => {
       const el = document.getElementById(id);
-      if (el) el.value = value || '';
+      if (el) {
+        el.value = value || '';
+        if (typeof window.formatMoneyInput === 'function') window.formatMoneyInput(el);
+      }
     };
 
     set('equipoFacturaIdProveedor', d.idProveedor);
@@ -3204,16 +4094,39 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       if (d.idMarca) cargarModelosFacturaPorMarcaYSeleccionar(d.idMarca, d.idModelo || null);
       cargarAtributosFacturaPorTipo('', {});
     }
-    set('equipoFacturaUbicacionId', d.ubicacion_id);
-    if (d.ubicacion_id) cargarSectoresPorUbicacionYSeleccionar(d.ubicacion_id, d.sector_id || null);
     const precioFacturaEquipo = Number(equipoActual?.precioPorEquipo);
     if (Number.isFinite(precioFacturaEquipo) && precioFacturaEquipo > 0) {
       set('equipoFacturaPrecio', precioFacturaEquipo.toFixed(2));
     } else {
       set('equipoFacturaPrecio', d.precio);
     }
+    if (typeof window.syncPrecioDolarDesdePesos === 'function') {
+      window.syncPrecioDolarDesdePesos('equipoFacturaPrecio', 'equipoFacturaPrecioUsd', 'equipoFacturaPrecioCotizacion');
+    }
     set('equipoFacturaObservacion', d.observacion);
     setGarantiaFactura(document.getElementById('equipoFacturaGarantiaBase')?.value || document.getElementById('fecha')?.value || new Date().toISOString().slice(0, 10), d.vtoGarantia || '');
+
+    if (d.imagenFile instanceof File) {
+      const inputImagen = document.getElementById('equipoFacturaImagen');
+      if (inputImagen) {
+        const dt = new DataTransfer();
+        dt.items.add(d.imagenFile);
+        inputImagen.files = dt.files;
+      }
+      const preview = document.getElementById('previewImagenFactura');
+      const img = document.getElementById('previewImgTagFactura');
+      const ph = document.getElementById('previewPlaceholderFactura');
+      const btn = document.getElementById('btnEliminarImagenFactura');
+      const rd = new FileReader();
+      rd.onload = () => {
+        if (img) img.src = rd.result;
+        preview?.classList.add('has-image');
+        if (ph) ph.style.display = 'none';
+        if (btn) btn.style.display = 'flex';
+      };
+      rd.readAsDataURL(d.imagenFile);
+    }
+
     const checkSeguro = document.getElementById('equipoFacturaInformaSeguro');
     if (checkSeguro) checkSeguro.checked = d.informaSeguro || false;
   }
@@ -3234,7 +4147,10 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
 
     const set = (id, value) => {
       const el = document.getElementById(id);
-      if (el) el.value = value || '';
+      if (el) {
+        el.value = value || '';
+        if (typeof window.formatMoneyInput === 'function') window.formatMoneyInput(el);
+      }
     };
 
     const facturaId = window.idFacturaActual || document.getElementById('factura_id')?.value || '';
@@ -3243,13 +4159,23 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     set('equipoFacturaIdFactura', facturaId);
     set('equipoFacturaNumeroFactura', numeroFactura);
     set('equipoFacturaIdDetalleFactura', equipo.idDetalle || '');
+    const qrGrande = document.getElementById('equipoFacturaQrGrande');
+    const qrPequeno = document.getElementById('equipoFacturaQrPequeno');
+    if (qrGrande) qrGrande.checked = true;
+    if (qrPequeno) qrPequeno.checked = true;
+    refrescarIdQrEquipoFactura();
     set('equipoFacturaSerie', '');
     set('equipoFacturaObservacion', `Creado desde factura - ${equipo.concepto || 'Equipo'}`);
     const precioPorEquipo = Number.isFinite(Number(equipo.precioPorEquipo)) ? Number(equipo.precioPorEquipo) : 0;
     set('equipoFacturaPrecio', precioPorEquipo > 0 ? precioPorEquipo.toFixed(2) : '');
+    if (typeof window.syncPrecioDolarDesdePesos === 'function') {
+      window.syncPrecioDolarDesdePesos('equipoFacturaPrecio', 'equipoFacturaPrecioUsd', 'equipoFacturaPrecioCotizacion');
+    }
     set('equipoFacturaIdTipo', '');
     cargarMarcasFacturaPorTipoYSeleccionar('', null);
     cargarAtributosFacturaPorTipo('', {});
+    set('equipoFacturaPuestoId', '');
+    cargarPuestosFacturaPorUbicacionSector('', '', null);
     const selectModelo = document.getElementById('equipoFacturaIdModelo');
     if (selectModelo) {
       selectModelo.innerHTML = '<option value="">— Seleccionar modelo —</option>';
@@ -3283,7 +4209,44 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     set('equipoFacturaIdProveedor', proveedorFactura);
     set('equipoFacturaIdProveedorHidden', proveedorFactura);
     const fechaFactura = document.getElementById('fecha')?.value || new Date().toISOString().slice(0, 10);
-    setGarantiaFactura(fechaFactura, '');
+    const filaOrigen = document.querySelector(`#detallesBody tr.detalle-row[data-index="${state.renglonPendienteActualIndex}"]`);
+    const esCompraEquipo = $('.input-operacion', filaOrigen)?.value === 'compra'
+      && $('.input-de', filaOrigen)?.value === 'Equipo';
+    setGarantiaFactura(fechaFactura, esCompraEquipo ? addDaysToISO(fechaFactura, 365) : '');
+
+    if (esCompraEquipo) {
+      const normalize = (txt) => String(txt || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+      const selectUbicacion = document.getElementById('equipoFacturaUbicacionId');
+      const selectSector = document.getElementById('equipoFacturaSectorId');
+      set('equipoFacturaUbicacionId', '');
+      set('equipoFacturaSectorId', '');
+      set('equipoFacturaPuestoId', '');
+      const opcionUbicacion = Array.from(selectUbicacion?.options || []).find((op) => {
+        const txt = normalize(op.textContent);
+        return normalize(op.textContent).includes('centro de distribucion')
+          || (/^90\s*-/.test(txt));
+      }) || null;
+      if (opcionUbicacion) {
+        selectUbicacion.value = opcionUbicacion.value;
+        cargarSectoresPorUbicacionYSeleccionar(opcionUbicacion.value, null, () => {
+          const opcionSector = Array.from(selectSector?.options || []).find((op) =>
+            normalize(op.textContent).includes('reposicion')
+          ) || null;
+          if (opcionSector) {
+            selectSector.value = opcionSector.value;
+            cargarPuestosFacturaPorUbicacionSector(
+              opcionUbicacion.value,
+              opcionSector.value,
+              null
+            );
+          }
+        });
+      }
+    }
 
     aplicarAutoCompletarEquipo(equipo);
     refreshEquipoFacturaPanelLateral();
@@ -3336,15 +4299,30 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     if (!form || form.dataset.facturasBound === '1') return;
     form.dataset.facturasBound = '1';
 
+    const detallesBody = document.getElementById('detallesBody');
+    if (detallesBody && detallesBody.dataset.priceCalculationBound !== '1') {
+      detallesBody.dataset.priceCalculationBound = '1';
+      const actualizarPrecioDetalle = (event) => {
+        const input = event.target instanceof HTMLInputElement && event.target.matches('.input-precio')
+          ? event.target
+          : null;
+        if (!input) return;
+
+        if (typeof window.formatMoneyInput === 'function') {
+          window.formatMoneyInput(input);
+        }
+        calcularSubtotalFila(input);
+      };
+
+      detallesBody.addEventListener('input', actualizarPrecioDetalle);
+      detallesBody.addEventListener('change', actualizarPrecioDetalle);
+    }
+
     form.addEventListener('submit', async (e) => {
-      if (form.dataset.facturaConfirmada === '1') {
-        form.dataset.facturaConfirmada = '0';
-        return;
-      }
+      e.preventDefault();
 
       const ordenDeCompra = document.getElementById('idOrdenDeCompra');
       if (ordenDeCompra?.value && String(ordenDeCompra.value).length > 6) {
-        e.preventDefault();
         toast('La orden de compra debe tener máximo 6 dígitos', 'warning');
         ordenDeCompra.focus();
         return;
@@ -3352,37 +4330,22 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
 
       const filas = $$('#detallesBody tr.detalle-row');
       if (!filas.length) {
-        e.preventDefault();
         toast('Debe agregar al menos un renglón', 'warning');
         return;
       }
 
-      const faltante = filas.find((fila) => {
-        const operacion = $('.input-operacion', fila)?.value;
-        const de = $('.input-de', fila)?.value;
-        return operacion && !de;
-      });
-
-      if (faltante) {
-        e.preventDefault();
-        const idx = parseInt(faltante.dataset.index || '0', 10) + 1;
-        toast(`Debe seleccionar "De..." en el renglón ${idx}`, 'warning');
-        return;
-      }
-
       if (verificarPendientesRestantes()) {
-        e.preventDefault();
         toast('Hay renglones pendientes de equipos por resolver', 'warning');
         return;
       }
 
-      e.preventDefault();
       const total = document.getElementById('totalDisplay')?.textContent?.trim() || '0,00';
+      const totalUsd = document.getElementById('totalUsdDisplay')?.textContent?.trim() || '—';
       const isEdit = (document.getElementById('form_method')?.value || '').toUpperCase() === 'PUT';
       const accion = isEdit ? 'guardar cambios de la factura' : 'crear la factura';
       const confirmado = await confirmarAccion({
         titulo: isEdit ? 'Confirmar cambios de factura' : 'Confirmar creación de factura',
-        texto: `Se va a ${accion} con ${filas.length} renglón(es).\nTotal estimado: $${total}\n¿Deseás continuar?`,
+        texto: `Se va a ${accion} con ${filas.length} renglón(es).\nTotal estimado: $${total} (USD ${totalUsd})\n¿Deseás continuar?`,
         textoAceptar: isEdit ? 'Sí, guardar cambios' : 'Sí, crear factura',
         textoCancelar: 'Revisar datos',
         peligro: false,
@@ -3393,15 +4356,57 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
         return;
       }
 
-      form.dataset.facturaConfirmada = '1';
-      if (!isEdit) {
-        const numeroIngresado = document.getElementById('numero')?.value?.trim() || '';
-        savePendingFacturaNumero(numeroIngresado);
-      }
       prepararCamposFacturaParaSubmit();
       sincronizarDetallesFacturaEnFormulario(form);
-      if (typeof form.requestSubmit === 'function') form.requestSubmit();
-      else form.submit();
+
+      const submit = document.getElementById('btnSubmitFactura');
+      const submitText = submit?.textContent || 'Guardar';
+      if (submit) {
+        submit.disabled = true;
+        submit.textContent = 'Guardando...';
+      }
+
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          body: new FormData(form),
+          headers: {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success || !data.factura) {
+          const validationErrors = Object.values(data.errors || {}).flat().join('\n');
+          throw new Error(validationErrors || data.message || 'No se pudo guardar la factura');
+        }
+
+        const row = actualizarFilaFactura(data.factura, !isEdit);
+        if (!row) throw new Error('La factura se guardó, pero no se pudo actualizar su fila.');
+        selectFacturaRow(row);
+        setModalVisible('modalFactura', false);
+
+        const pendientes = Array.isArray(data.equiposPorCrear) ? data.equiposPorCrear : [];
+        if (!isEdit && pendientes.length) {
+          state.equiposPendientes = pendientes;
+          state.indiceEquipoActual = 0;
+          window.equiposPorCrear = pendientes;
+          window.idFacturaActual = data.factura.idFactura;
+          window.idProveedorActual = data.factura.idProveedor;
+          localStorage.removeItem('equiposFacturaCompletados');
+          if (data.warning) toast(data.warning, 'warning');
+          setTimeout(() => mostrarModalEquipoActual(true), 150);
+        } else {
+          toast(data.warning || data.message, data.warning ? 'warning' : 'success');
+        }
+      } catch (error) {
+        toast(error.message || 'Error al guardar la factura', 'error');
+      } finally {
+        if (submit) {
+          submit.disabled = false;
+          submit.textContent = submitText;
+        }
+      }
     });
   }
 
@@ -3518,6 +4523,27 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     quickButtons.marca?.addEventListener('click', () => { void crearRapidoAltaFactura(config, 'marca'); });
     quickButtons.modelo?.addEventListener('click', () => { void crearRapidoAltaFactura(config, 'modelo'); });
 
+    if (config.seriesField && config.stockId) {
+      const seriesInput = document.getElementById(config.seriesField);
+      const stockInput = document.getElementById(config.stockId);
+      seriesInput?.addEventListener('input', () => {
+        const alta = state.altasPendientes[state.indiceAltaActual];
+        if (!alta?.tieneSeries || !stockInput) return;
+        stockInput.value = String(contarSeriesMaterialFactura(seriesInput.value));
+      });
+      seriesInput?.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        const alta = state.altasPendientes[state.indiceAltaActual];
+        if (!alta?.tieneSeries) return;
+        event.preventDefault();
+        const value = String(seriesInput.value || '').trim();
+        if (value && !value.endsWith('-')) {
+          seriesInput.value = value + '-';
+          seriesInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+    }
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.altasPendientes.length) return;
@@ -3525,8 +4551,20 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       state.creandoAlta = true;
 
       try {
-        const res = await window.HMCommon.postForm(config.createUrl, form);
         const alta = state.altasPendientes[state.indiceAltaActual];
+        if (config.entityType === 'Material' && alta?.tieneSeries) {
+          const cantidadEsperada = Math.max(1, Math.trunc(Number(alta.cantidad || 0)));
+          const seriesCount = contarSeriesMaterialFactura(document.getElementById(config.seriesField)?.value || '');
+          if (seriesCount !== cantidadEsperada) {
+            toast(`La cantidad de STOCK (${seriesCount}) debe ser igual a la cantidad del renglón (${cantidadEsperada})`, 'warning');
+            document.getElementById(config.seriesField)?.focus();
+            state.creandoAlta = false;
+            return;
+          }
+          const stockInput = document.getElementById(config.stockId);
+          if (stockInput) stockInput.value = String(seriesCount);
+        }
+        const res = await window.HMCommon.postForm(config.createUrl, form);
         const id = res?.data?.id ?? '-';
         const familiaTxt = document.getElementById(config.familiaId)?.selectedOptions?.[0]?.textContent?.trim() || '—';
         const tipificacionTxt = config.tipificacionId
@@ -3570,6 +4608,10 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     const inputSerie = document.getElementById('equipoFacturaSerie');
     if (!form || form.dataset.facturasBound === '1') return;
     form.dataset.facturasBound = '1';
+
+    ['equipoFacturaQrGrande', 'equipoFacturaQrPequeno'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', refrescarIdQrEquipoFactura);
+    });
 
     initImagenPreviewEquipoFactura();
     const precioPanelInp = document.getElementById('equipoFacturaPrecio');
@@ -3618,6 +4660,15 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
       const tipoSelect = document.getElementById('equipoFacturaIdTipo');
       const tipoCreado = tipoSelect?.options?.[tipoSelect.selectedIndex]?.text?.trim() || '-';
       const formData = new FormData(form);
+      if (typeof window.normalizeMoneyInputValue === 'function') {
+        const precioInput = document.getElementById('equipoFacturaPrecio');
+        if (precioInput) {
+          formData.set('precio', window.normalizeMoneyInputValue(
+            precioInput.value,
+            Number(precioInput.dataset.moneyDecimals)
+          ));
+        }
+      }
       const detalleReal = String(equipoActual?.idDetalle || formData.get('idDetalleFactura') || '').trim();
       if (/^\d+$/.test(detalleReal)) {
         formData.set('idDetalleFactura', detalleReal);
@@ -3636,10 +4687,12 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
         idModelo: document.getElementById('equipoFacturaIdModelo')?.value || '',
         ubicacion_id: document.getElementById('equipoFacturaUbicacionId')?.value || '',
         sector_id: document.getElementById('equipoFacturaSectorId')?.value || '',
+        puesto_id: document.getElementById('equipoFacturaPuestoId')?.value || '',
         vtoGarantia: document.getElementById('equipoFacturaVtoGarantia')?.value || '',
         precio: document.getElementById('equipoFacturaPrecio')?.value || '',
         observacion: document.getElementById('equipoFacturaObservacion')?.value || '',
         informaSeguro: document.getElementById('equipoFacturaInformaSeguro')?.checked || false,
+        imagenFile: document.getElementById('equipoFacturaImagen')?.files?.[0] || null,
         atributosValores: snapshotAtributosEquipoFactura(),
       };
 
@@ -3692,6 +4745,21 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
           state.creandoEquipo = false;
         });
     });
+  }
+
+  function refrescarIdQrEquipoFactura() {
+    const grande = document.getElementById('equipoFacturaQrGrande');
+    const pequeno = document.getElementById('equipoFacturaQrPequeno');
+    const input = document.getElementById('equipoFacturaIdVisual');
+    if (!input) return;
+    input.value = 'Cargando...';
+    if (typeof window.obtenerSiguienteIdEquipoVisual !== 'function') {
+      input.value = '—';
+      return;
+    }
+    window.obtenerSiguienteIdEquipoVisual(grande ? grande.checked : true, pequeno ? pequeno.checked : true)
+      .then((id) => { input.value = String(id); })
+      .catch(() => { input.value = '—'; });
   }
 
   function initFiltrosTabla() {
@@ -3800,6 +4868,7 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     initBuscadorSelect('buscarEquipoFacturaModelo', 'equipoFacturaIdModelo');
     initBuscadorSelect('buscarEquipoFacturaUbicacion', 'equipoFacturaUbicacionId');
     initBuscadorSelect('buscarEquipoFacturaSector', 'equipoFacturaSectorId');
+    initBuscadorSelect('buscarEquipoFacturaPuesto', 'equipoFacturaPuestoId');
 
     const selectTipo = document.getElementById('equipoFacturaIdTipo');
     const selectMarca = document.getElementById('equipoFacturaIdMarca');
@@ -3821,6 +4890,23 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
         const modeloSelect = document.getElementById('equipoFacturaIdModelo');
         if (modeloSelect) modeloSelect.innerHTML = '<option value="">— Seleccionar modelo —</option>';
         cargarModelosFacturaPorMarcaYSeleccionar(selectMarca.value || '', null);
+      });
+    }
+
+    const selectUbicacion = document.getElementById('equipoFacturaUbicacionId');
+    if (selectUbicacion && selectUbicacion.dataset.facturaPuestoBound !== '1') {
+      selectUbicacion.dataset.facturaPuestoBound = '1';
+      selectUbicacion.addEventListener('change', () => {
+        cargarSectoresPorUbicacionYSeleccionar(selectUbicacion.value || '', null);
+      });
+    }
+
+    const selectSector = document.getElementById('equipoFacturaSectorId');
+    if (selectSector && selectSector.dataset.facturaPuestoBound !== '1') {
+      selectSector.dataset.facturaPuestoBound = '1';
+      selectSector.addEventListener('change', () => {
+        const idUbicacion = document.getElementById('equipoFacturaUbicacionId')?.value || '';
+        cargarPuestosFacturaPorUbicacionSector(idUbicacion, selectSector.value || '', null);
       });
     }
 
@@ -4048,6 +5134,8 @@ function setGarantiaFactura(baseIso, vtoIso = '') {
     window.idProveedorActual = window.idProveedorActual || null;
 
     initFormularioFactura();
+    inicializarModalVincularEquipoFactura();
+    inicializarModalVincularSucursalFactura();
     initNumeroFacturaMascara();
     initFacturaPdfZona();
     initFormularioProveedorFactura();

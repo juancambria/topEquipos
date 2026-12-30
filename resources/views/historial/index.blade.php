@@ -42,6 +42,7 @@
                         @endif
                     </th>
                     <th>Observación</th>
+                    <th>Usuario</th>
                     <th class="sortable" data-column="created_at" data-order="{{ request('order', 'desc') }}">
                         Fecha
                         @if(request('column') == 'created_at')
@@ -65,11 +66,12 @@
                     <td>{{ $item->accion }}</td>
                     <td>{{ $item->detalle }}</td>
                     <td>{{ $item->observacion ?? '—' }}</td>
+                    <td>{{ $item->usuario?->name ?? '—' }}</td>
                     <td>{{ $item->created_at?->format('d/m/Y H:i') }}</td>
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="5" class="td-vacio">No hay registros en el historial.</td>
+                    <td colspan="6" class="td-vacio">No hay registros en el historial.</td>
                 </tr>
                 @endforelse
             </tbody>

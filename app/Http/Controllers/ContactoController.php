@@ -93,6 +93,7 @@ class ContactoController extends Controller
                 'success' => true,
                 'id' => $contacto->idContacto,
                 'message' => 'Contacto creado correctamente',
+                'contacto' => $this->datosContactoRespuesta($contacto->load('proveedor')),
             ]);
         }
 
@@ -141,6 +142,7 @@ class ContactoController extends Controller
                 'success' => true,
                 'id' => $contacto->idContacto,
                 'message' => 'Contacto actualizado correctamente',
+                'contacto' => $this->datosContactoRespuesta($contacto->fresh('proveedor')),
             ]);
         }
 
@@ -156,6 +158,20 @@ class ContactoController extends Controller
         } catch (\Throwable $e) {
             return response()->json(['error' => 'No se pudo eliminar el contacto: ' . $e->getMessage()], 500);
         }
+    }
+
+    private function datosContactoRespuesta(Contacto $contacto): array
+    {
+        return [
+            'id' => $contacto->idContacto,
+            'nombre' => $contacto->nombre,
+            'telefono' => $contacto->telefono,
+            'mail' => $contacto->mail,
+            'observacion' => $contacto->observacion,
+            'cargo' => $contacto->cargo,
+            'idProveedor' => $contacto->idProveedor,
+            'proveedor' => $contacto->proveedor?->proveedor ?? '—',
+        ];
     }
 
     public function inactivos(Request $request, $idProveedor = null)

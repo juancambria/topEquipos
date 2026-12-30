@@ -73,26 +73,16 @@
             try {
                 data = JSON.parse(text);
             } catch {
-                mostrarToast('Operación completada correctamente', 'success');
-                forceCerrarModalModelo();
-                ejecutarTrasToastVisible(function() {
-                    location.reload();
-                });
-                return;
+                throw new Error('Respuesta inválida del servidor');
             }
-            
-            if (!response.ok) {
+
+            if (!response.ok || data.success === false) {
                 throw new Error(data.message || 'Error en el servidor');
             }
             
             mostrarToast(data.message || 'Operación completada', 'success');
-            if (form.action.includes('/crear') && data && data.id != null && typeof CrudCommon.setPersistedSelection === 'function') {
-                CrudCommon.setPersistedSelection('#tablaModelos tbody tr[data-id]', data.id);
-            }
+            if (data.id != null) actualizarFilaModelo(data, data.id);
             forceCerrarModalModelo();
-            ejecutarTrasToastVisible(function() {
-                location.reload();
-            });
         } catch (error) {
             mostrarToast('Error: ' + error.message, 'error');
         } finally {
@@ -264,6 +254,41 @@
         },
     });
 
+    function bindModeloRow(row) {
+        row.tabIndex = 0;
+        row.addEventListener('click', function() { seleccion.select(row); });
+        row.addEventListener('dblclick', function() {
+            if (seleccion.getSelectedRow() !== row) seleccion.select(row);
+            abrirModalModelo('editar', row.dataset.id, row.dataset.modelo, row.dataset.idMarca, row.dataset.idTipo);
+        });
+    }
+
+    function actualizarFilaModelo(data, id) {
+        var tbody = document.querySelector('#tablaModelos tbody');
+        if (!tbody) return null;
+        var row = tbody.querySelector('tr[data-id="' + id + '"]');
+        if (!row) {
+            var empty = tbody.querySelector('.td-vacio');
+            if (empty) empty.closest('tr').remove();
+            row = document.createElement('tr');
+            row.dataset.id = String(id);
+            row.innerHTML = '<td></td><td></td><td></td><td></td>';
+            tbody.appendChild(row);
+            bindModeloRow(row);
+        }
+        row.dataset.modelo = data.nombre || data.modelo || '';
+        row.dataset.idMarca = String(data.idMarca || '');
+        row.dataset.idTipo = String(data.idTipo || '');
+        row.cells[0].textContent = String(id);
+        row.cells[1].textContent = row.dataset.modelo;
+        row.cells[2].textContent = data.marca || '';
+        row.cells[3].textContent = data.tipo || '—';
+        var search = document.getElementById('searchInput');
+        if (search) row.style.display = !search.value || row.textContent.toLocaleLowerCase().indexOf(search.value.trim().toLocaleLowerCase()) >= 0 ? '' : 'none';
+        if (seleccion.getSelectedRow() !== row) seleccion.select(row);
+        return row;
+    }
+
     if (btnEditarModelo) {
         btnEditarModelo.addEventListener('click', function() {
             var row = seleccion.getSelectedRow();
@@ -284,8 +309,22 @@
                 },
                 onConfirm: function(row) {
                     mostrarToast('Eliminando el modelo...', 'warning');
-                    formEliminarModelo.action = '/modelos/' + parseInt(row.dataset.id, 10) + '/baja';
-                    formEliminarModelo.submit();
+                    fetch('/modelos/' + parseInt(row.dataset.id, 10) + '/baja', {
+                        method: 'POST',
+                        headers: CrudCommon.jsonHeaders({ 'X-Requested-With': 'XMLHttpRequest' }),
+                        body: new FormData(formEliminarModelo)
+                    }).then(function(response) {
+                        return response.json().then(function(data) {
+                            if (!response.ok || !data.success) throw new Error(data.message || 'No se pudo eliminar el modelo');
+                            row.remove();
+                            seleccion.clear();
+                            var tbody = document.querySelector('#tablaModelos tbody');
+                            if (tbody && !tbody.querySelector('tr[data-id]')) {
+                                tbody.innerHTML = '<tr><td colspan="4" class="td-vacio">No hay modelos. <button type="button" class="btn btn-link" onclick="abrirModalModelo(&quot;crear&quot;)">Crear el primero</button></td></tr>';
+                            }
+                            mostrarToast(data.message || 'Modelo eliminado correctamente', 'success');
+                        });
+                    }).catch(function(error) { mostrarToast(error.message || 'No se pudo eliminar el modelo', 'error'); });
                 },
             });
         });

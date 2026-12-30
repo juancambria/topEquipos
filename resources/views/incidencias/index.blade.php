@@ -72,7 +72,8 @@
                 @forelse($incidencias as $i)
                 <tr data-id="{{ $i->idIncidencia }}"
                     data-fecha="{{ $i->fecha?->format('Y-m-d') }}"
-                    data-estado="{{ $i->estado }}">
+                    data-estado="{{ $i->estado }}"
+                    data-prioridad="{{ $i->prioridad }}">
                     <td>{{ $i->idIncidencia }}</td>
                     <td>{{ $i->fecha?->format('d/m/Y') }}</td>
                     <td>{{ $i->ubicacion?->nombre ?? '—' }}</td>

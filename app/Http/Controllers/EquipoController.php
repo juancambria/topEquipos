@@ -11,8 +11,10 @@ use App\Models\Modelo;
 use App\Models\Proveedor;
 use App\Models\Ubicacion;
 use App\Models\Sector;
+use App\Models\Puesto;
 use App\Models\TipoAtributoEspecificacion;
 use App\Models\EquipoAtributoValor;
+use App\Services\EquipoQrIdAllocator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -23,7 +25,8 @@ class EquipoController extends Controller
     public function index(Request $request)
     {
         $query = Equipo::where('equipos.estado', 'activo')
-            ->with(['marca', 'tipo', 'modelo', 'proveedor', 'ubicacion', 'sector', 'atributoValores.atributo']);
+            ->visiblesPara($request->user())
+            ->with(['marca', 'tipo', 'modelo', 'proveedor', 'ubicacion', 'sector', 'puesto', 'atributoValores.atributo']);
 
         if ($request->filled('search')) {
             if ($request->filled('searchColumn')) {
@@ -69,6 +72,11 @@ class EquipoController extends Controller
                             $q->where('nombre', 'like', $searchTerm);
                         });
                         break;
+                    case 'puesto':
+                        $query->whereHas('puesto', function($q) use ($searchTerm) {
+                            $q->where('nombre', 'like', $searchTerm);
+                        });
+                        break;
                     default:
                         // Búsqueda general si no se especifica columna válida
                         $query->where(function($q) use ($request) {
@@ -95,7 +103,7 @@ class EquipoController extends Controller
         $column = $request->input('column', 'id');
         $order = $request->input('order', 'asc');
         
-        $allowedColumns = ['id', 'serie', 'observacion', 'estado', 'marca', 'tipo', 'modelo', 'proveedor', 'ubicacion', 'sector', 'created_at'];
+        $allowedColumns = ['id', 'serie', 'observacion', 'estado', 'marca', 'tipo', 'modelo', 'proveedor', 'ubicacion', 'sector', 'puesto', 'created_at'];
         if (!in_array($column, $allowedColumns)) {
             $column = 'id';
         }
@@ -134,12 +142,21 @@ class EquipoController extends Controller
                       ->orderBy('sectores.nombre', $order)
                       ->select('equipos.*');
                 break;
+            case 'puesto':
+                $query->leftJoin('puestos', 'equipos.puesto_id', '=', 'puestos.id')
+                      ->orderBy('puestos.nombre', $order)
+                      ->select('equipos.*');
+                break;
             default:
                 $query->orderBy($column, $order);
                 break;
         }
 
         $equipos = $query->get();
+        if (auth()->user()?->nivel === 1) {
+            return view('equipos.index', compact('equipos'));
+        }
+
         $this->anexarDatosFacturaAEquipos($equipos);
 
         $marcas      = Marca::activos()->orderBy('marca')->get();
@@ -156,7 +173,7 @@ class EquipoController extends Controller
     public function inactivos(Request $request)
     {
         $query = Equipo::where('equipos.estado', 'baja')
-            ->with(['marca', 'tipo', 'modelo', 'proveedor', 'ubicacion', 'sector', 'atributoValores.atributo']);
+            ->with(['marca', 'tipo', 'modelo', 'proveedor', 'ubicacion', 'sector', 'puesto', 'atributoValores.atributo']);
 
         if ($request->filled('search')) {
             $query->where(function($q) use ($request) {
@@ -171,7 +188,7 @@ class EquipoController extends Controller
         $column = $request->input('column', 'id');
         $order = $request->input('order', 'asc');
         
-        $allowedColumns = ['id', 'serie', 'observacion', 'estado', 'marca', 'tipo', 'modelo', 'proveedor', 'ubicacion', 'sector', 'created_at'];
+        $allowedColumns = ['id', 'serie', 'observacion', 'estado', 'marca', 'tipo', 'modelo', 'proveedor', 'ubicacion', 'sector', 'puesto', 'created_at'];
         if (!in_array($column, $allowedColumns)) {
             $column = 'id';
         }
@@ -209,6 +226,11 @@ class EquipoController extends Controller
                       ->orderBy('sectores.nombre', $order)
                       ->select('equipos.*');
                 break;
+            case 'puesto':
+                $query->leftJoin('puestos', 'equipos.puesto_id', '=', 'puestos.id')
+                      ->orderBy('puestos.nombre', $order)
+                      ->select('equipos.*');
+                break;
             default:
                 $query->orderBy($column, $order);
                 break;
@@ -235,6 +257,7 @@ class EquipoController extends Controller
             'observacion' => $this->cleanTextarea($request->input('observacion')),
             'idProveedor' => $request->input('idProveedor') ?: null,
             'numeroFactura' => $this->cleanString($request->input('numeroFactura')),
+            'puesto_id' => $request->input('puesto_id') ?: null,
         ]);
 
         $data = $request->validate([
@@ -247,14 +270,27 @@ class EquipoController extends Controller
             'numeroFactura' => 'nullable|string|max:50',
             'ubicacion_id'  => 'required|exists:ubicaciones,id',
             'sector_id'     => 'required|exists:sectores,id',
+            'puesto_id'     => 'nullable|exists:puestos,id',
             'imagen'        => 'nullable|image|mimes:jpeg,png,gif|max:2048',
             'vtoGarantia'   => 'nullable|date',
             'precio'        => 'required|numeric|gt:0',
             'idDetalleFactura' => 'nullable|integer|exists:factura_detalles,idFacturaDet',
+            'qr_grande' => 'nullable|boolean',
+            'qr_pequeno' => 'nullable|boolean',
         ], [
             'precio.required' => 'Debe ingresar un precio para el equipo.',
             'precio.gt' => 'El precio del equipo debe ser mayor a 0.',
         ]);
+
+        $qrGrande = $request->boolean('qr_grande');
+        $qrPequeno = $request->boolean('qr_pequeno');
+        if (! $qrGrande && ! $qrPequeno) {
+            throw ValidationException::withMessages([
+                'qr_tamano' => 'Seleccioná QR grande, QR pequeño o ambos.',
+            ]);
+        }
+        $qrTipo = $qrGrande && $qrPequeno ? 'ambos' : ($qrGrande ? 'grande' : 'pequeno');
+        unset($data['qr_grande'], $data['qr_pequeno']);
 
         $data['informa_al_seguro'] = $this->normalizarInformaSeguroRequest($request);
         if (array_key_exists('vtoGarantia', $data) && ($data['vtoGarantia'] === '' || $data['vtoGarantia'] === null)) {
@@ -262,21 +298,29 @@ class EquipoController extends Controller
         }
         
         $this->validarRelacionEquipo($data);
+        $this->validarUbicacionSectorPuesto($data);
+        $this->validarCupoGestionEquipos($data);
 
-        // Manejar la imagen
-        $imagenPath = null;
+        // Guardar primero con nombre único para evitar colisiones entre altas seguidas.
         if ($request->hasFile('imagen') && $request->file('imagen')->isValid()) {
-            $imagen = $request->file('imagen');
-            $nombreArchivo = time() . '_' . preg_replace('/[^a-zA-Z0-9_.-]/', '', $imagen->getClientOriginalName());
-            $imagen->storeAs('equipos', $nombreArchivo, 'public');
-            $imagenPath = 'equipos/' . $nombreArchivo;
+            $imagenPath = $request->file('imagen')->store('equipos', 'public');
+            if (! $imagenPath) {
+                throw ValidationException::withMessages([
+                    'imagen' => 'No se pudo guardar la imagen del equipo.',
+                ]);
+            }
             $data['imagen'] = $imagenPath;
         }
 
         // Eliminar campos que no existen en la tabla
         unset($data['imagen_actual']);
 
-        $equipo = Equipo::crear($data);
+        $equipo = DB::transaction(function () use ($data, $qrTipo): Equipo {
+            $data['id'] = app(EquipoQrIdAllocator::class)->siguiente($qrTipo, true);
+            $data['qr_tamano'] = $qrTipo;
+
+            return Equipo::crear($data);
+        });
         $this->sincronizarAtributosEquipo($equipo, (int) $data['idTipo'], (array) $request->input('atributo_valores', []));
 
         // Asegurar que numeroFactura sea asignado correctamente
@@ -339,6 +383,23 @@ class EquipoController extends Controller
         return response()->json(['exists' => $exists]);
     }
 
+    public function siguienteId(Request $request)
+    {
+        $qrGrande = $request->boolean('qr_grande', true);
+        $qrPequeno = $request->boolean('qr_pequeno', true);
+        if (! $qrGrande && ! $qrPequeno) {
+            return response()->json(['success' => false, 'message' => 'Seleccioná al menos un tamaño de QR.'], 422);
+        }
+
+        $tipo = $qrGrande && $qrPequeno ? 'ambos' : ($qrGrande ? 'grande' : 'pequeno');
+
+        return response()->json([
+            'success' => true,
+            'id' => app(EquipoQrIdAllocator::class)->siguiente($tipo),
+            'qr_tamano' => $tipo,
+        ]);
+    }
+
     public function actualizar(Request $request, $id)
     {
         $equipo = Equipo::activos()->findOrFail($id);
@@ -346,6 +407,7 @@ class EquipoController extends Controller
             'serie'         => $this->cleanString($request->input('serie')),
             'observacion'   => $this->cleanTextarea($request->input('observacion')),
             'numeroFactura' => $this->cleanString($request->input('numeroFactura')),
+            'puesto_id' => $request->input('puesto_id') ?: null,
         ]);
 
         $data = $request->validate([
@@ -357,6 +419,7 @@ class EquipoController extends Controller
             'numeroFactura' => 'nullable|string|max:50',
             'ubicacion_id'  => 'required|exists:ubicaciones,id',
             'sector_id'     => 'required|exists:sectores,id',
+            'puesto_id'     => 'nullable|exists:puestos,id',
             'imagen'        => 'nullable|image|mimes:jpeg,png,gif|max:2048',
             'vtoGarantia'   => 'nullable|date',
             'precio'        => 'nullable|numeric|min:0',
@@ -368,25 +431,20 @@ class EquipoController extends Controller
         }
 
         $this->validarRelacionEquipo($data);
+        $this->validarUbicacionSectorPuesto($data);
+        $this->validarCupoGestionEquipos($data, (int) $id);
 
-        // Manejar la imagen
-        $imagenPath = null;
+        $imagenAnterior = $equipo->imagen;
+        $imagenNueva = null;
         if ($request->hasFile('imagen') && $request->file('imagen')->isValid()) {
-            // Eliminar imagen anterior si existe
-            if ($equipo->imagen && Storage::disk('public')->exists($equipo->imagen)) {
-                Storage::disk('public')->delete($equipo->imagen);
+            $imagenNueva = $request->file('imagen')->store('equipos', 'public');
+            if (! $imagenNueva) {
+                throw ValidationException::withMessages([
+                    'imagen' => 'No se pudo guardar la imagen del equipo.',
+                ]);
             }
-            
-            // Guardar nueva imagen
-            $imagen = $request->file('imagen');
-            $nombreArchivo = time() . '_' . preg_replace('/[^a-zA-Z0-9_.-]/', '', $imagen->getClientOriginalName());
-            $imagen->storeAs('equipos', $nombreArchivo, 'public');
-            $data['imagen'] = 'equipos/' . $nombreArchivo;
+            $data['imagen'] = $imagenNueva;
         } elseif ($request->input('eliminar_imagen') === '1') {
-            // Eliminar imagen si se marcó la opción
-            if ($equipo->imagen && Storage::disk('public')->exists($equipo->imagen)) {
-                Storage::disk('public')->delete($equipo->imagen);
-            }
             $data['imagen'] = null;
         }
         // Si no se envía nueva imagen ni se elimina, mantener la actual (no incluir en $data)
@@ -400,13 +458,68 @@ class EquipoController extends Controller
             $data['numeroFactura'] = $equipo->numeroFactura;
         }
 
-        $equipo->actualizar($data);
+        if (! $equipo->actualizar($data)) {
+            if ($imagenNueva) {
+                Storage::disk('public')->delete($imagenNueva);
+            }
+            throw ValidationException::withMessages([
+                'equipo' => 'No se pudieron guardar los cambios del equipo.',
+            ]);
+        }
         $this->sincronizarAtributosEquipo($equipo, (int) $data['idTipo'], (array) $request->input('atributo_valores', []));
 
+        if (
+            $imagenAnterior
+            && $imagenAnterior !== $equipo->imagen
+            && Storage::disk('public')->exists($imagenAnterior)
+        ) {
+            Storage::disk('public')->delete($imagenAnterior);
+        }
+
         if ($request->ajax() || $request->wantsJson()) {
+            $equipo->refresh()->load([
+                'marca',
+                'tipo',
+                'modelo',
+                'proveedor',
+                'ubicacion',
+                'sector',
+                'puesto',
+                'atributoValores.atributo',
+            ]);
+
             return response()->json([
                 'success' => true,
                 'message' => 'Equipo actualizado correctamente',
+                'equipo' => [
+                    'id' => $equipo->id,
+                    'serie' => $equipo->serie,
+                    'idTipo' => $equipo->idTipo,
+                    'tipo' => $equipo->tipo?->nombreTipo ?? '—',
+                    'idMarca' => $equipo->idMarca,
+                    'marca' => $equipo->marca?->marca ?? '—',
+                    'idModelo' => $equipo->idModelo,
+                    'modelo' => $equipo->modelo?->modelo ?? '—',
+                    'idProveedor' => $equipo->idProveedor,
+                    'proveedor' => $equipo->proveedor?->proveedor ?? '—',
+                    'numeroFactura' => $equipo->numeroFactura,
+                    'ubicacionId' => $equipo->ubicacion_id,
+                    'ubicacion' => $equipo->ubicacion?->nombre ?? '—',
+                    'sectorId' => $equipo->sector_id,
+                    'sector' => $equipo->sector?->nombre ?? '—',
+                    'puestoId' => $equipo->puesto_id,
+                    'puesto' => $equipo->puesto?->nombre ?? '—',
+                    'observacion' => $equipo->observacion,
+                    'vtoGarantia' => $equipo->vtoGarantia,
+                    'fechaInicioGarantia' => $equipo->created_at?->format('Y-m-d'),
+                    'precio' => $equipo->precio,
+                    'informaSeguro' => $equipo->informa_al_seguro ? 1 : 0,
+                    'imagen' => $equipo->imagen,
+                    'imagenUrl' => $equipo->imagen_url,
+                    'atributosValores' => $equipo->atributoValores
+                        ->mapWithKeys(fn ($valor) => [(string) $valor->idAtributo => $valor->valor])
+                        ->all(),
+                ],
             ]);
         }
 
@@ -430,6 +543,12 @@ class EquipoController extends Controller
     public function alta($id)
     {
         $equipo = Equipo::where('estado', 'baja')->findOrFail($id);
+        $this->validarCupoGestionEquipos([
+            'idTipo' => $equipo->idTipo,
+            'ubicacion_id' => $equipo->ubicacion_id,
+            'sector_id' => $equipo->sector_id,
+            'puesto_id' => $equipo->puesto_id,
+        ], (int) $equipo->id);
         $equipo->darDeAlta();
 
         return redirect()->route('equipos.index')
@@ -487,6 +606,15 @@ class EquipoController extends Controller
         }
     }
 
+    public function vistaQr(int $id)
+    {
+        $equipo = Equipo::query()
+            ->with(['tipo:idTipo,nombreTipo'])
+            ->findOrFail($id);
+
+        return view('equipos.qr-vista', compact('equipo'));
+    }
+
     /**
      * Checkbox + input hidden pueden llegar duplicados; sin hidden, el campo ausente implica false.
      */
@@ -524,6 +652,113 @@ class EquipoController extends Controller
                 'idModelo' => 'El modelo seleccionado no corresponde a la marca y tipo elegidos.',
             ]);
         }
+    }
+
+    protected function validarUbicacionSectorPuesto(array &$data): void
+    {
+        $sectorPertenece = DB::table('sector_ubicacion')
+            ->where('ubicacion_id', (int) $data['ubicacion_id'])
+            ->where('sector_id', (int) $data['sector_id'])
+            ->exists();
+
+        if (! $sectorPertenece) {
+            throw ValidationException::withMessages([
+                'sector_id' => 'El sector seleccionado no pertenece a la ubicación.',
+            ]);
+        }
+
+        $puestosSector = Puesto::activos()
+            ->where('ubicacion_id', (int) $data['ubicacion_id'])
+            ->where('sector_id', (int) $data['sector_id']);
+
+        if ($puestosSector->exists()) {
+            if (empty($data['puesto_id'])) {
+                throw ValidationException::withMessages([
+                    'puesto_id' => 'Debe seleccionar un puesto para el sector elegido.',
+                ]);
+            }
+
+            $puestoValido = Puesto::activos()
+                ->where('id', (int) $data['puesto_id'])
+                ->where('ubicacion_id', (int) $data['ubicacion_id'])
+                ->where('sector_id', (int) $data['sector_id'])
+                ->exists();
+
+            if (! $puestoValido) {
+                throw ValidationException::withMessages([
+                    'puesto_id' => 'El puesto seleccionado no corresponde a la ubicación y sector.',
+                ]);
+            }
+
+            return;
+        }
+
+        $data['puesto_id'] = null;
+    }
+
+    protected function validarCupoGestionEquipos(array $data, ?int $ignoreEquipoId = null): void
+    {
+        $ubicacionId = (int) ($data['ubicacion_id'] ?? 0);
+        $sectorId = (int) ($data['sector_id'] ?? 0);
+        $tipoId = (int) ($data['idTipo'] ?? 0);
+        $puestoIdRaw = $data['puesto_id'] ?? null;
+        $puestoId = $puestoIdRaw ? (int) $puestoIdRaw : null;
+
+        if ($ubicacionId <= 0 || $sectorId <= 0 || $tipoId <= 0) {
+            return;
+        }
+
+        $limiteQuery = DB::table('LUGARSECTORTIPO')
+            ->where('CODIGOLUGAR', $ubicacionId)
+            ->where('CODIGOSECTOR', $sectorId)
+            ->where('CODIGOTIPO', $tipoId);
+
+        if ($puestoId === null) {
+            $limiteQuery->whereNull('CODIGOPUESTO');
+        } else {
+            $limiteQuery->where('CODIGOPUESTO', $puestoId);
+        }
+
+        $limiteRow = $limiteQuery->first(['CANTIDAD']);
+        if (!$limiteRow || $limiteRow->CANTIDAD === null) {
+            return;
+        }
+
+        $limite = (int) $limiteRow->CANTIDAD;
+        if ($limite <= 0) {
+            return;
+        }
+
+        $activosQuery = Equipo::query()
+            ->where('estado', 'activo')
+            ->where('idTipo', $tipoId)
+            ->where('ubicacion_id', $ubicacionId)
+            ->where('sector_id', $sectorId);
+
+        if ($puestoId === null) {
+            $activosQuery->whereNull('puesto_id');
+        } else {
+            $activosQuery->where('puesto_id', $puestoId);
+        }
+
+        if ($ignoreEquipoId) {
+            $activosQuery->where('id', '!=', $ignoreEquipoId);
+        }
+
+        $cantidadActivos = (int) $activosQuery->count();
+        if ($cantidadActivos < $limite) {
+            return;
+        }
+
+        $idsExistentes = $activosQuery->orderBy('id')->limit(15)->pluck('id')->all();
+        $idsTexto = empty($idsExistentes) ? 'sin IDs disponibles' : implode(', ', $idsExistentes);
+        $alcance = $puestoId === null
+            ? 'ubicación/sector'
+            : 'ubicación/sector/puesto';
+
+        throw ValidationException::withMessages([
+            'idTipo' => "No se puede dar de alta este equipo: se alcanzó el límite ({$limite}) para este tipo en {$alcance}. Equipos activos en ese lugar: ID {$idsTexto}. Debe dar de baja uno para poder cargar otro.",
+        ]);
     }
 
     protected function anexarDatosFacturaAEquipos($equipos): void

@@ -99,8 +99,21 @@ class TipoController extends Controller
         try {
             $tipo->delete();
         } catch (\Throwable $e) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No se puede eliminar el tipo porque tiene registros asociados',
+                ], 422);
+            }
             return redirect()->back()
                 ->with('error', 'No se puede eliminar el tipo porque tiene registros asociados');
+        }
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Tipo eliminado correctamente',
+                'id' => $tipo->idTipo,
+            ]);
         }
         return redirect()->back()->with('success', 'Tipo eliminado correctamente');
     }

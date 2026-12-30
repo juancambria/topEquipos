@@ -75,13 +75,12 @@
                 return;
             }
             mostrarToast(data.message || 'Operación completada correctamente', 'success');
-            if (form.action.includes('/crear') && data && data.id != null && typeof CrudCommon.setPersistedSelection === 'function') {
-                CrudCommon.setPersistedSelection('#tablaTipos tbody tr[data-id]', data.id);
-            }
+            if (data.id != null) actualizarFilaTipo(data, data.id);
             forceCerrarModalTipo();
-            ejecutarTrasToastVisible(function() {
-                location.reload();
-            });
+            if (document.querySelector('.pagina-gestion-equipos-sector')) {
+                window.dispatchEvent(new CustomEvent('gesTipoCreado', { detail: data }));
+                return;
+            }
         } catch (error) {
             console.error('Submit error:', error);
             mostrarToast('Error al guardar', 'error');
@@ -92,7 +91,7 @@
         }
     }
 
-    // AJAX para form submit - SOLO fallback toast + refresh
+    // Guarda y actualiza la fila sin salir de la vista actual.
     form.addEventListener('submit', async function(e) {
         e.preventDefault();
         if (submitBtn.disabled || tipoIsSubmitting) return;
@@ -183,6 +182,37 @@
         },
     });
 
+    function bindTipoRow(row) {
+        row.tabIndex = 0;
+        row.addEventListener('click', function() { seleccion.select(row); });
+        row.addEventListener('dblclick', function() {
+            if (seleccion.getSelectedRow() !== row) seleccion.select(row);
+            abrirModalTipo('editar', row.dataset.id, row.dataset.nombre);
+        });
+    }
+
+    function actualizarFilaTipo(data, id) {
+        var tbody = document.querySelector('#tablaTipos tbody');
+        if (!tbody) return null;
+        var row = tbody.querySelector('tr[data-id="' + id + '"]');
+        if (!row) {
+            var empty = tbody.querySelector('.td-vacio');
+            if (empty) empty.closest('tr').remove();
+            row = document.createElement('tr');
+            row.dataset.id = String(id);
+            row.innerHTML = '<td></td><td></td>';
+            tbody.appendChild(row);
+            bindTipoRow(row);
+        }
+        row.dataset.nombre = data.nombre || '';
+        row.cells[0].textContent = String(id);
+        row.cells[1].textContent = data.nombre || '';
+        var search = document.getElementById('searchInput');
+        if (search) row.style.display = !search.value || row.textContent.toLocaleLowerCase().indexOf(search.value.trim().toLocaleLowerCase()) >= 0 ? '' : 'none';
+        if (seleccion.getSelectedRow() !== row) seleccion.select(row);
+        return row;
+    }
+
     if (btnEditarTipo) {
         btnEditarTipo.addEventListener('click', function() {
             var row = seleccion.getSelectedRow();
@@ -203,8 +233,23 @@
                 },
                 onConfirm: function(row) {
                     mostrarToast('Eliminando el tipo...', 'warning');
-                    formEliminarTipo.action = '/tipos/' + parseInt(row.dataset.id, 10) + '/baja';
-                    formEliminarTipo.submit();
+                    var target = '/tipos/' + parseInt(row.dataset.id, 10) + '/baja';
+                    fetch(target, {
+                        method: 'POST',
+                        headers: CrudCommon.jsonHeaders({ 'X-Requested-With': 'XMLHttpRequest' }),
+                        body: new FormData(formEliminarTipo)
+                    }).then(function(response) {
+                        return response.json().then(function(data) {
+                            if (!response.ok || !data.success) throw new Error(data.message || 'No se pudo eliminar el tipo');
+                            row.remove();
+                            seleccion.clear();
+                            var tbody = document.querySelector('#tablaTipos tbody');
+                            if (tbody && !tbody.querySelector('tr[data-id]')) {
+                                tbody.innerHTML = '<tr><td colspan="2" class="td-vacio">No hay tipos. <button type="button" class="btn btn-link" onclick="abrirModalTipo(&quot;crear&quot;)">Crear el primero</button></td></tr>';
+                            }
+                            mostrarToast(data.message || 'Tipo eliminado correctamente', 'success');
+                        });
+                    }).catch(function(error) { mostrarToast(error.message || 'No se pudo eliminar el tipo', 'error'); });
                 },
             });
         });

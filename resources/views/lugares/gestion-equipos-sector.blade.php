@@ -12,6 +12,17 @@
         <h1>Gestión de Equipos por Sector</h1>
         <div class="gestion-equipos-sector-toolbar">
             <span id="infoSeleccionGES" class="selected-info">Seleccione una ubicación y un sector.</span>
+            <div class="ges-toolbar-actions">
+                <button type="button" id="btnGesNuevoSector" class="btn btn-primario tool-btn" disabled title="Añadir sector">
+                    <span class="tool-icon">+</span><span class="tool-label">Sector</span>
+                </button>
+                <button type="button" id="btnGesNuevoPuesto" class="btn btn-primario tool-btn" disabled title="Añadir puesto">
+                    <span class="tool-icon">+</span><span class="tool-label">Puesto</span>
+                </button>
+                <button type="button" id="btnGesNuevoTipo" class="btn btn-primario tool-btn" disabled title="Añadir tipo">
+                    <span class="tool-icon">+</span><span class="tool-label">Tipo</span>
+                </button>
+            </div>
         </div>
     </header>
 
@@ -77,6 +88,21 @@
                     </button>
                     <h2 id="gesTituloAsignados">Equipos del Sector</h2>
                 </div>
+                <div class="ges-tabla-wrap" id="gesPuestosWrap">
+                    <table class="ges-tabla" id="tablaGesPuestos">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Puesto</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td colspan="2" class="td-vacio">Seleccione un sector.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
                 <div class="ges-tabla-wrap">
                     <table class="ges-tabla" id="tablaGesTiposAsignados">
                         <thead>
@@ -121,6 +147,29 @@
                 </table>
             </div>
         </section>
+    </div>
+</div>
+
+<div id="modalGesPuesto" class="modal-overlay" data-modal-focus="#gesPuestoNombre" aria-hidden="true">
+    <div class="modal-sector">
+        <div class="modal-sector-header">
+            <h2>Nuevo Puesto</h2>
+            <button type="button" class="modal-cerrar" id="btnCerrarGesPuesto" aria-label="Cerrar">&times;</button>
+        </div>
+        <form id="formGesPuesto" method="POST" class="modal-sector-body">
+            @csrf
+            <input type="hidden" id="gesPuestoUbicacionId" name="ubicacion_id">
+            <input type="hidden" id="gesPuestoSectorId" name="sector_id">
+            <div class="form-grupo">
+                <label for="gesPuestoNombre">Puesto *</label>
+                <input type="text" id="gesPuestoNombre" name="nombre" required autocomplete="off" class="form-control" data-no-maxlength="true" placeholder="Ej: CAJA - DEPÓSITO - RECEPCIÓN">
+                <small class="texto-ayuda">Para cargar varios puestos, separalos con guiones.</small>
+            </div>
+            <div class="modal-sector-footer">
+                <button type="button" class="btn btn-secundario" id="btnCancelarGesPuesto">Cancelar</button>
+                <button type="submit" id="btnGuardarGesPuesto" class="btn btn-primario">Guardar</button>
+            </div>
+        </form>
     </div>
 </div>
 @endsection

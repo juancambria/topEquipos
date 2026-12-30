@@ -21,19 +21,31 @@
                     <option value="numeroFactura">N° Factura</option>
                     <option value="ubicacion">Ubicación</option>
                     <option value="sector">Sector</option>
+                    <option value="puesto">Puesto</option>
                 </select>
                 <span class="search-icon" aria-hidden="true">🔍</span>
                 <input type="search" id="searchInput" class="input-buscar" placeholder="Buscar..." autocomplete="off" value="{{ request('search') }}" aria-label="Buscar equipo">
             </div>
-            <span id="selectedEquipoInfo" class="selected-info">Ningún equipo seleccionado</span>
-            <button type="button" class="btn btn-primario tool-btn" data-toolbar-key="a" onclick="abrirModalEquipo('crear')" title="Crear equipo (Alt+A)"><span class="tool-icon">➕</span><span class="tool-label"><span class="acc-k">A</span>ñadir</span></button>
-            <button type="button" id="btnEditarEquipo" class="btn btn-primario tool-btn" data-toolbar-key="e" disabled title="Editar (Alt+E)"><span class="tool-icon">✏️</span><span class="tool-label"><span class="acc-k">E</span>ditar</span></button>
-            <button type="button" id="btnBajaEquipo" class="btn btn-baja tool-btn" data-toolbar-key="b" disabled title="Baja (Alt+B)"><span class="tool-icon">🗑️</span><span class="tool-label"><span class="acc-k">B</span>aja</span></button>
-            <button type="button" id="btnHistorialEquipo" class="btn btn-primario tool-btn" data-toolbar-key="h" disabled title="Historial (Alt+H)"><span class="tool-icon">📋</span><span class="tool-label"><span class="acc-k">H</span>istorial</span></button>
-            @if(request()->routeIs('equipos.inactivos'))
-                <a href="{{ route('equipos.index') }}" class="btn btn-primario tool-btn" data-toolbar-key="v" title="Ver activos (Alt+V)"><span class="tool-icon">👁️</span><span class="tool-label"><span class="acc-k">V</span>er activos</span></a>
+            @if(auth()->user()?->nivel === 1)
+                <span id="selectedEquipoInfo" class="selected-info">Ningún equipo seleccionado</span>
+                <button type="button" class="btn btn-primario tool-btn" id="btnEnviarEquipos" data-url="{{ route('envios.index') }}">Enviar equipos seleccionados</button>
             @else
-                <a href="{{ route('equipos.inactivos') }}" class="btn btn-primario tool-btn" data-toolbar-key="v" title="Ver inactivos (Alt+V)"><span class="tool-icon">👁️</span><span class="tool-label"><span class="acc-k">V</span>er inactivos</span></a>
+                @if(auth()->user()?->nivel === 3)
+                    <span id="selectedEquipoInfo" class="selected-info">Ningún equipo seleccionado</span>
+                    <button type="button" class="btn btn-primario tool-btn" id="btnEnviarEquipos" data-url="{{ route('envios.index') }}">Enviar equipos seleccionados</button>
+                    <button type="button" class="btn btn-primario tool-btn" data-toolbar-key="a" onclick="abrirModalEquipo('crear')" title="Crear equipo (Alt+A)"><span class="tool-icon">➕</span><span class="tool-label"><span class="acc-k">A</span>ñadir</span></button>
+                    <button type="button" id="btnEditarEquipo" class="btn btn-primario tool-btn" data-toolbar-key="e" disabled title="Editar (Alt+E)"><span class="tool-icon">✏️</span><span class="tool-label"><span class="acc-k">E</span>ditar</span></button>
+                    <button type="button" id="btnBajaEquipo" class="btn btn-baja tool-btn" data-toolbar-key="b" disabled title="Baja (Alt+B)"><span class="tool-icon">🗑️</span><span class="tool-label"><span class="acc-k">B</span>aja</span></button>
+                @endif
+                <button type="button" id="btnHistorialEquipo" class="btn btn-primario tool-btn" data-toolbar-key="h" disabled title="Historial (Alt+H)"><span class="tool-icon">📋</span><span class="tool-label"><span class="acc-k">H</span>istorial</span></button>
+                @if(auth()->user()?->nivel === 3)
+                    <a href="{{ route('equipos.vinculacionQr') }}" class="btn btn-primario tool-btn" title="Ir a Vinculación QR"><span class="tool-icon">📷</span><span class="tool-label">Vinculación QR</span></a>
+                    @if(request()->routeIs('equipos.inactivos'))
+                        <a href="{{ route('equipos.index') }}" class="btn btn-primario tool-btn">Ver activos</a>
+                    @else
+                        <a href="{{ route('equipos.inactivos') }}" class="btn btn-primario tool-btn">Ver inactivos</a>
+                    @endif
+                @endif
             @endif
         </div>
     </header>
@@ -42,6 +54,9 @@
         <table class="tabla-equipos" id="tablaEquipos">
             <thead>
                 <tr>
+                    @if(auth()->user()?->nivel === 1 || auth()->user()?->nivel === 3)
+                        <th>Enviar</th>
+                    @endif
                     <th class="sortable" data-column="id" data-order="{{ request('order', 'asc') }}">
                         ID
                         @if(request('column') == 'id')
@@ -114,12 +129,13 @@
                             <span class="sort-icon">↕</span>
                         @endif
                     </th>
+                    <th>Puesto</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse($equipos as $e)
-                <tr class="fila-equipo-editar"
-                    data-id="{{ $e->id }}"
+                <tr @if(auth()->user()?->nivel === 1) class="fila-equipo-envio" data-envio-equipo-id="{{ $e->id }}" @elseif(auth()->user()?->nivel === 3) class="fila-equipo-editar" data-id="{{ $e->id }}" @else class="fila-equipo-consulta" data-id="{{ $e->id }}" @endif
+                    @if(auth()->user()?->nivel !== 1)
                     data-serie="{{ e($e->serie) }}"
                     data-id-marca="{{ $e->idMarca }}"
                     data-id-modelo="{{ $e->idModelo }}"
@@ -127,6 +143,7 @@
                     data-id-proveedor="{{ $e->idProveedor ?? '' }}"
                     data-ubicacion-id="{{ $e->ubicacion_id ?? '' }}"
                     data-sector-id="{{ $e->sector_id ?? '' }}"
+                    data-puesto-id="{{ $e->puesto_id ?? '' }}"
                     data-numero-factura="{{ $e->numeroFactura ? e($e->numeroFactura) : '' }}"
                     data-proveedor-nombre="{{ e($e->factura_proveedor_nombre ?? ($e->proveedor->proveedor ?? '')) }}"
                     data-observacion="{{ e($e->observacion ?? '') }}"
@@ -140,26 +157,36 @@
                     data-factura-proveedor-nombre="{{ e($e->factura_proveedor_nombre ?? '') }}"
                     data-informa-seguro="{{ $e->informa_al_seguro ? 1 : 0 }}"
                     data-atributos-valores='@json($e->atributoValores->mapWithKeys(fn($av) => [(string) $av->idAtributo => $av->valor])->toArray())'
-                    data-imagen="{{ $e->imagen ?? '' }}">
-                    <td>{{ $e->id }}</td>
-                    <td>{{ $e->serie }}</td>
-                    <td>{{ $e->tipo->nombreTipo ?? '—' }}</td>
-                    <td>{{ $e->marca->marca ?? '—' }}</td>
-                    <td>{{ $e->modelo->modelo ?? '—' }}</td>
-                    <td>{{ $e->proveedor->proveedor ?? '—' }}</td>
-                    <td>{{ $e->numeroFactura ?: '—' }}</td>
-                    <td>{{ $e->ubicacion->nombre ?? '—' }}</td>
-                    <td>{{ $e->sector->nombre ?? '—' }}</td>
+                    data-imagen="{{ $e->imagen ?? '' }}"
+                    data-imagen-url="{{ $e->imagen_url ?? '' }}"
+                    @endif>
+                    @if(auth()->user()?->nivel === 1 || auth()->user()?->nivel === 3)
+                        <td><input type="checkbox" class="equipo-para-envio" value="{{ $e->id }}" aria-label="Seleccionar equipo {{ $e->serie }}"></td>
+                    @endif
+                    <td data-field="id">{{ $e->id }}</td>
+                    <td data-field="serie">{{ $e->serie }}</td>
+                    <td data-field="tipo">{{ $e->tipo->nombreTipo ?? '—' }}</td>
+                    <td data-field="marca">{{ $e->marca->marca ?? '—' }}</td>
+                    <td data-field="modelo">{{ $e->modelo->modelo ?? '—' }}</td>
+                    <td data-field="proveedor">{{ $e->proveedor->proveedor ?? '—' }}</td>
+                    <td data-field="numero-factura">{{ $e->numeroFactura ?: '—' }}</td>
+                    <td data-field="ubicacion">{{ $e->ubicacion->nombre ?? '—' }}</td>
+                    <td data-field="sector">{{ $e->sector->nombre ?? '—' }}</td>
+                    <td data-field="puesto">{{ $e->puesto->nombre ?? '—' }}</td>
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="9" class="td-vacio">No hay equipos. <button type="button" class="btn btn-link" onclick="abrirModalEquipo('crear')">Crear el primero</button></td>
+                    <td colspan="{{ auth()->user()?->nivel === 1 || auth()->user()?->nivel === 3 ? 11 : 10 }}" class="td-vacio">
+                        No hay equipos.
+                        @if(auth()->user()?->nivel === 3)<button type="button" class="btn btn-link" onclick="abrirModalEquipo('crear')">Crear el primero</button>@endif
+                    </td>
                 </tr>
                 @endforelse
             </tbody>
         </table>
     </div>
 
+    @if(auth()->user()?->nivel === 3)
     <form id="formBajaEquipo" method="POST" style="display:none;">
         @csrf
     </form>
@@ -175,6 +202,19 @@
             <input type="hidden" id="equipoNumeroFactura" name="numeroFactura">
             <div class="modal-equipo-layout">
                 <div class="modal-equipo-col modal-equipo-col-main">
+                    <div class="form-grupo">
+                        <label for="equipoIdVisual">ID</label>
+                        <input type="text" id="equipoIdVisual" class="form-control" value="—" readonly>
+                    </div>
+
+                    <fieldset class="equipo-qr-opciones" id="equipoQrOpciones">
+                        <legend>Tamaño de QR para este equipo</legend>
+                        <label><input type="checkbox" id="equipoQrGrande" name="qr_grande" value="1" checked> QR grande</label>
+                        <label><input type="checkbox" id="equipoQrPequeno" name="qr_pequeno" value="1" checked> QR pequeño</label>
+                        <small>Ambos: IDs 000001–001000. Solo grande: 001001–001999. Solo pequeño: 002000–002999.</small>
+                        @error('qr_tamano')<small class="texto-error">{{ $message }}</small>@enderror
+                    </fieldset>
+
                     <div class="form-grupo">
                         <label for="equipoIdTipo">Tipo *</label>
                         <div class="input-group">
@@ -238,11 +278,18 @@
                     </div>
 
                     <div class="form-grupo">
-                        <label for="equipoPrecio">Precio</label>
-                        <div class="input-moneda">
-                            <span class="input-moneda-simbolo" aria-hidden="true">$</span>
-                            <input type="number" step="0.01" id="equipoPrecio" name="precio" placeholder="0.00" class="form-control">
+                        <label for="equipoPrecio">Precio (ARS / USD)</label>
+                        <div class="precio-conversion-grid">
+                            <div class="input-moneda">
+                                <span class="input-moneda-simbolo" aria-hidden="true">$</span>
+                                <input type="text" inputmode="decimal" id="equipoPrecio" name="precio" data-money-input="true" data-money-decimals="2" maxlength="16" placeholder="0.00" class="form-control" autocomplete="off" oninput="window.formatMoneyInput(this)">
+                            </div>
+                            <div class="input-moneda input-moneda-usd">
+                                <span class="input-moneda-simbolo" aria-hidden="true">US$</span>
+                                <input type="text" inputmode="decimal" id="equipoPrecioUsd" data-money-input="true" data-money-decimals="2" maxlength="16" placeholder="0.00" class="form-control" autocomplete="off" oninput="window.formatMoneyInput(this)">
+                            </div>
                         </div>
+                        <small class="precio-cotizacion" id="equipoPrecioCotizacion">Cotización USD oficial (venta): —</small>
                     </div>
 
                     <div class="form-grupo form-grupo-check">
@@ -253,6 +300,9 @@
                         </label>
                     </div>
 
+                </div>
+
+                <div class="modal-equipo-col modal-equipo-col-secondary">
                     <div class="form-grupo">
                         <label for="equipoUbicacionId">Ubicación *</label>
                         <div class="input-group">
@@ -283,14 +333,43 @@
                         </div>
                     </div>
 
-                </div>
+                    <div class="form-grupo">
+                        <label for="equipoPuestoId">Puesto</label>
+                        <select id="equipoPuestoId" name="puesto_id" class="form-control" disabled>
+                            <option value="">— Sin especificar —</option>
+                        </select>
+                        <small id="equipoPuestoHint" class="texto-ayuda">Seleccione ubicación y sector para ver puestos.</small>
+                    </div>
 
-                <aside class="modal-equipo-col modal-equipo-col-side">
                     <div class="form-grupo">
                         <label for="equipoObservacion">Observación</label>
                         <textarea id="equipoObservacion" name="observacion" rows="5" class="form-control"></textarea>
                     </div>
 
+                    <div id="equipoPanelFactura" class="equipo-panel-factura">
+                        <h3 class="equipo-panel-factura-titulo">Detalles de la factura</h3>
+                        <dl class="equipo-panel-factura-dl">
+                            <div class="equipo-panel-factura-fila">
+                                <dt>Fecha</dt>
+                                <dd id="equipoPanelFacturaFecha">—</dd>
+                            </div>
+                            <div class="equipo-panel-factura-fila">
+                                <dt>Proveedor</dt>
+                                <dd id="equipoPanelFacturaProveedor">—</dd>
+                            </div>
+                            <div class="equipo-panel-factura-fila">
+                                <dt>N° factura</dt>
+                                <dd id="equipoPanelFacturaNumero">—</dd>
+                            </div>
+                            <div class="equipo-panel-factura-fila">
+                                <dt>Precio</dt>
+                                <dd id="equipoPanelFacturaPrecio">—</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </div>
+
+                <aside class="modal-equipo-col modal-equipo-col-side">
                     <div class="form-grupo" id="equipoAtributosBlock" hidden>
                         <div class="equipo-atributos-header">
                             <label>Atributos</label>
@@ -313,28 +392,6 @@
                             </div>
                         </div>
                         <small class="form-grupo-imagen-hint">Formatos: JPG, PNG, GIF. Máx. 2&nbsp;MB</small>
-                    </div>
-
-                    <div id="equipoPanelFactura" class="equipo-panel-factura" hidden>
-                        <h3 class="equipo-panel-factura-titulo">Datos de la factura de compra</h3>
-                        <dl class="equipo-panel-factura-dl">
-                            <div class="equipo-panel-factura-fila">
-                                <dt>Fecha</dt>
-                                <dd id="equipoPanelFacturaFecha">—</dd>
-                            </div>
-                            <div class="equipo-panel-factura-fila">
-                                <dt>Proveedor</dt>
-                                <dd id="equipoPanelFacturaProveedor">—</dd>
-                            </div>
-                            <div class="equipo-panel-factura-fila">
-                                <dt>N° factura</dt>
-                                <dd id="equipoPanelFacturaNumero">—</dd>
-                            </div>
-                            <div class="equipo-panel-factura-fila">
-                                <dt>Precio</dt>
-                                <dd id="equipoPanelFacturaPrecio">—</dd>
-                            </div>
-                        </dl>
                     </div>
                 </aside>
             </div>
@@ -376,17 +433,14 @@
 <div id="modalOpcionAtributoEquipo" class="modal-overlay" aria-hidden="true" data-modal-focus="#equipoNuevaOpcionAtributoValor">
     <div class="modal-sector">
         <div class="modal-sector-header">
-            <h2>Nueva Opción</h2>
+            <h2 id="modalOpcionAtributoEquipoTitulo">Nuevo valor para atributo</h2>
             <button type="button" class="modal-cerrar" onclick="cerrarModalOpcionAtributoEquipo()" aria-label="Cerrar">&times;</button>
         </div>
         <form id="formOpcionAtributoEquipo" class="modal-sector-body">
             <input type="hidden" id="equipoOpcionAtributoId" value="">
+            <input type="hidden" id="equipoOpcionAtributoNombre" value="">
             <div class="form-grupo">
-                <label for="equipoOpcionAtributoNombre">Atributo</label>
-                <input type="text" id="equipoOpcionAtributoNombre" class="form-control" readonly>
-            </div>
-            <div class="form-grupo">
-                <label for="equipoNuevaOpcionAtributoValor">Opción *</label>
+                <label for="equipoNuevaOpcionAtributoValor">Valor</label>
                 <input type="text" id="equipoNuevaOpcionAtributoValor" maxlength="30" required autocomplete="off" class="form-control">
             </div>
             <div class="modal-sector-footer">
@@ -397,4 +451,30 @@
     </div>
 </div>
 
+    @endif
 @endsection
+
+@push('scripts')
+<script>
+document.getElementById('btnEnviarEquipos')?.addEventListener('click', function () {
+    const ids = [...document.querySelectorAll('.equipo-para-envio:checked')].map(input => input.value);
+    if (!ids.length) {
+        alert('Seleccioná al menos un equipo para enviar.');
+        return;
+    }
+    const url = new URL(this.dataset.url, window.location.origin);
+    ids.forEach(id => url.searchParams.append('equipos[]', id));
+    if (document.body.classList.contains('window-embedded')) {
+        url.searchParams.set('window', '1');
+    }
+    window.location.assign(url);
+});
+document.querySelectorAll('.equipo-para-envio').forEach(input => {
+    input.addEventListener('change', () => {
+        const total = document.querySelectorAll('.equipo-para-envio:checked').length;
+        const info = document.getElementById('selectedEquipoInfo');
+        if (info) info.textContent = total ? `${total} equipo(s) seleccionado(s)` : 'Ningún equipo seleccionado';
+    });
+});
+</script>
+@endpush

@@ -80,4 +80,9 @@ class Sector extends Model
     {
         return $this->hasMany(Equipo::class, 'sector_id');
     }
+
+    public function puestos()
+    {
+        return $this->hasMany(Puesto::class, 'sector_id', 'id');
+    }
 }

@@ -245,6 +245,13 @@
     background: #ddd;
 }
 
+/* Asegura que click sobre texto/icono dispare el botón contenedor */
+button > *,
+.btn > *,
+.tool-btn > * {
+    pointer-events: none;
+}
+
 .btn-primario {
     background: #218838;
     color: #fff;
@@ -364,7 +371,7 @@
     background: #fff;
     border: 1px solid #ccc;
     border-radius: 6px;
-    overflow: hidden;
+    overflow: auto;
 }
 
 :is(
@@ -412,6 +419,9 @@
     .tabla-ubicaciones,
     .tabla-sectores
 ) th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     background: #f0f0f0;
     font-weight: 600;
     font-size: 12px;

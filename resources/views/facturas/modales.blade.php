@@ -1,7 +1,7 @@
 <!-- ============================================
      MODAL CREAR/EDITAR FACTURA
      ============================================ -->
-<div id="modalFactura" class="modal" data-modal-focus="#numero" data-route-crear="{{ route('facturas.crear') }}" data-route-siguiente-numero="{{ route('facturas.siguienteNumero') }}">
+<div id="modalFactura" class="modal" data-modal-focus="#numero" data-route-crear="{{ route('facturas.crear') }}" data-route-siguiente-numero="{{ route('facturas.siguienteNumero') }}" data-route-equipos-vinculables="{{ route('facturas.equiposVinculables') }}" data-route-ubicaciones-vinculables="{{ route('facturas.ubicacionesVinculables') }}">
     <div class="modal-dialog modal-xxl">
         <div class="modal-content">
             <div class="modal-header">
@@ -154,6 +154,14 @@
                                         <span class="label">TOTAL</span>
                                         <span class="valor" id="totalDisplay">0.0000</span>
                                     </div>
+                                    <div class="totales-display total-final">
+                                        <span class="label">TOTAL USD</span>
+                                        <span class="valor" id="totalUsdDisplay">0.0000</span>
+                                    </div>
+                                    <div class="totales-display">
+                                        <span class="label">Cotización USD</span>
+                                        <span class="valor" id="cotizacionDolarDisplay">—</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -209,7 +217,7 @@
      MODAL VER DETALLES
      ============================================ -->
 <div id="modalVerFactura" class="modal" data-modal-focus=".modal-footer .btn">
-    <div class="modal-dialog modal-xl">
+    <div class="modal-dialog modal-xxl">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Detalles de Factura</h5>
@@ -331,6 +339,96 @@
     </div>
 </div>
 
+<div id="modalVincularEquipoFactura" class="modal-overlay modal-vincular-equipo-factura" data-modal-focus="#buscarEquipoVincularFactura" aria-hidden="true">
+    <div class="modal-sector modal-vincular-equipo-dialog" role="dialog" aria-modal="true" aria-labelledby="modalVincularEquipoTitulo">
+        <div class="modal-sector-header">
+            <h2 id="modalVincularEquipoTitulo">Vincular equipo al renglón</h2>
+            <button type="button" class="modal-cerrar" id="cerrarModalVincularEquipoFactura" aria-label="Cerrar">&times;</button>
+        </div>
+        <div class="modal-sector-body">
+            <p>Seleccioná el equipo al que corresponde este servicio técnico.</p>
+            <label for="buscarEquipoVincularFactura">Buscar por ID, serie, tipo, marca o modelo</label>
+            <input type="search" id="buscarEquipoVincularFactura" class="form-control" autocomplete="off">
+            <div class="tabla-vincular-equipo-wrap">
+                <table class="tabla-vincular-equipo">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            <th>ID</th>
+                            <th>SERIE</th>
+                            <th>TIPO</th>
+                            <th>MARCA</th>
+                            <th>MODELO</th>
+                        </tr>
+                    </thead>
+                    <tbody id="equiposVincularFacturaBody">
+                        <tr><td colspan="6" class="td-vacio">Cargando equipos...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p id="equipoVincularFacturaSeleccionado" class="texto-ayuda" aria-live="polite">Seleccioná un equipo de la lista.</p>
+        </div>
+        <div class="modal-sector-footer">
+            <button type="button" class="btn btn-secundario" id="cancelarVincularEquipoFactura">Cancelar</button>
+            <button type="button" class="btn btn-primario" id="confirmarVincularEquipoFactura" disabled>Confirmar equipo</button>
+        </div>
+    </div>
+</div>
+
+<div id="modalVincularSucursalFactura" class="modal-overlay modal-vincular-sucursal-factura" data-modal-focus="#buscarUbicacionVincularFactura" aria-hidden="true">
+    <div class="modal-sector modal-vincular-sucursal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalVincularSucursalTitulo">
+        <div class="modal-sector-header">
+            <h2 id="modalVincularSucursalTitulo">Vincular ubicación al renglón</h2>
+            <button type="button" class="modal-cerrar" id="cerrarModalVincularSucursalFactura" aria-label="Cerrar">&times;</button>
+        </div>
+        <div class="modal-sector-body">
+            <p>Seleccioná la ubicación correspondiente. El sector es opcional.</p>
+            <label for="buscarUbicacionVincularFactura">Buscar ubicación</label>
+            <input type="search" id="buscarUbicacionVincularFactura" class="form-control" autocomplete="off">
+            <div class="vincular-sucursal-grid">
+                <div class="vincular-sucursal-lista">
+                    <h3>Ubicaciones</h3>
+                    <div class="tabla-vincular-sucursal-wrap">
+                        <table class="tabla-vincular-sucursal">
+                            <thead>
+                                <tr>
+                                    <th></th>
+                                    <th>Código</th>
+                                    <th>Ubicación</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ubicacionesVincularFacturaBody">
+                                <tr><td colspan="3" class="td-vacio">Cargando ubicaciones...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="vincular-sucursal-lista">
+                    <h3>Sectores <span>(opcional)</span></h3>
+                    <div class="tabla-vincular-sucursal-wrap">
+                        <table class="tabla-vincular-sucursal tabla-vincular-sectores">
+                            <thead>
+                                <tr>
+                                    <th></th>
+                                    <th>Sector</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sectoresVincularFacturaBody">
+                                <tr data-sector-id=""><td><input type="radio" name="sector_vincular_factura" checked></td><td>Ubicación general (sin sector)</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <p id="ubicacionVincularFacturaSeleccionada" class="texto-ayuda" aria-live="polite">Seleccioná una ubicación de la lista.</p>
+        </div>
+        <div class="modal-sector-footer">
+            <button type="button" class="btn btn-secundario" id="cancelarVincularSucursalFactura">Cancelar</button>
+            <button type="button" class="btn btn-primario" id="confirmarVincularSucursalFactura" disabled>Confirmar ubicación</button>
+        </div>
+    </div>
+</div>
+
 <!-- ============================================
      MODAL ALTA DE EQUIPO EXCLUSIVO DE FACTURAS
      ============================================ -->
@@ -351,6 +449,18 @@
             <div class="modal-equipo-layout">
                 <div class="modal-equipo-col modal-equipo-col-main">
                     <div class="form-grupo">
+                        <label for="equipoFacturaIdVisual">ID</label>
+                        <input type="text" id="equipoFacturaIdVisual" class="form-control" value="—" readonly>
+                    </div>
+
+                    <fieldset class="equipo-qr-opciones" id="equipoFacturaQrOpciones">
+                        <legend>Tamaño de QR para este equipo</legend>
+                        <label><input type="checkbox" id="equipoFacturaQrGrande" name="qr_grande" value="1" checked> QR grande</label>
+                        <label><input type="checkbox" id="equipoFacturaQrPequeno" name="qr_pequeno" value="1" checked> QR pequeño</label>
+                        <small>Ambos: IDs 000001–001000. Solo grande: 001001–001999. Solo pequeño: 002000–002999.</small>
+                    </fieldset>
+
+                    <div class="form-grupo">
                         <label for="equipoFacturaIdTipo">Tipo *</label>
                         <div class="input-group">
                             <select id="equipoFacturaIdTipo" name="idTipo" class="form-control" required onchange="cargarModelosFactura(this.value)">
@@ -360,9 +470,11 @@
                                 @endforeach
                             </select>
                             <input type="text" id="buscarEquipoFacturaTipo" class="form-control mt-1" placeholder="Buscar tipo..." style="display:none;">
+                            @if(auth()->user()?->nivel === 3)
                             <div class="input-group-append">
                                 <button type="button" class="btn btn-agregar-entidad" onclick="debugClick('Tipo')" title="Crear nuevo tipo">+</button>
                             </div>
+                            @endif
                         </div>
                     </div>
 
@@ -376,9 +488,11 @@
                                 @endforeach
                             </select>
                             <input type="text" id="buscarEquipoFacturaMarca" class="form-control mt-1" placeholder="Buscar marca..." style="display:none;">
+                            @if(auth()->user()?->nivel === 3)
                             <div class="input-group-append">
                                 <button type="button" class="btn btn-agregar-entidad" onclick="debugClick('Marca')" title="Crear nueva marca">+</button>
                             </div>
+                            @endif
                         </div>
                     </div>
 
@@ -391,9 +505,11 @@
                                     <option value="{{ $modelo->idModelo }}">{{ $modelo->modelo }}</option>
                                 @endforeach
                             </select>
+                            @if(auth()->user()?->nivel === 3)
                             <div class="input-group-append">
                                 <button type="button" class="btn btn-agregar-entidad" onclick="debugClick('Modelo')" title="Crear nuevo modelo">+</button>
                             </div>
+                            @endif
                         </div>
                     </div>
 
@@ -415,8 +531,18 @@
                     </div>
 
                     <div class="form-grupo">
-                        <label for="equipoFacturaPrecio">Precio</label>
-                        <input type="number" step="0.01" id="equipoFacturaPrecio" name="precio" class="form-control" placeholder="0.00">
+                        <label for="equipoFacturaPrecio">Precio (ARS / USD)</label>
+                        <div class="precio-conversion-grid">
+                            <div class="input-moneda">
+                                <span class="input-moneda-simbolo" aria-hidden="true">$</span>
+                                <input type="text" inputmode="decimal" id="equipoFacturaPrecio" name="precio" data-money-input="true" data-money-decimals="2" class="form-control" placeholder="0.00" autocomplete="off" oninput="window.formatMoneyInput(this)">
+                            </div>
+                            <div class="input-moneda input-moneda-usd">
+                                <span class="input-moneda-simbolo" aria-hidden="true">US$</span>
+                                <input type="text" inputmode="decimal" id="equipoFacturaPrecioUsd" data-money-input="true" data-money-decimals="2" class="form-control" placeholder="0.00" autocomplete="off" oninput="window.formatMoneyInput(this)">
+                            </div>
+                        </div>
+                        <small class="precio-cotizacion" id="equipoFacturaPrecioCotizacion">Cotización USD oficial (venta): —</small>
                     </div>
 
                     <div class="form-grupo form-grupo-check">
@@ -426,19 +552,23 @@
                             Informa al seguro
                         </label>
                     </div>
+                </div>
 
+                <div class="modal-equipo-col modal-equipo-col-secondary">
                     <div class="form-grupo">
                         <label for="equipoFacturaUbicacionId">Ubicación *</label>
                         <div class="input-group">
                             <select id="equipoFacturaUbicacionId" name="ubicacion_id" required class="form-control" onchange="cargarSectoresFacturaPorUbicacionYSeleccionar(this.value, null)">
                                 <option value="">— Seleccionar ubicación —</option>
-                                @foreach(\App\Models\Ubicacion::activos()->orderBy('nombre')->get() as $u)
+                                @foreach(\App\Models\Ubicacion::activos()->orderBy('codigo')->orderBy('nombre')->get() as $u)
                                     <option value="{{ $u->id }}">{{ trim(($u->codigo ? $u->codigo . ' - ' : '') . $u->nombre) }}</option>
                                 @endforeach
                             </select>
+                            @if(auth()->user()?->nivel === 3)
                             <div class="input-group-append">
                                 <button type="button" class="btn btn-agregar-entidad" onclick="debugClick('Ubicacion')" title="Crear nueva ubicación">+</button>
                             </div>
+                            @endif
                         </div>
                     </div>
 
@@ -451,48 +581,25 @@
                                     <option value="{{ $s->id }}">{{ $s->nombre }}</option>
                                 @endforeach
                             </select>
+                            @if(auth()->user()?->nivel === 3)
                             <div class="input-group-append">
                                 <button type="button" class="btn btn-agregar-entidad" onclick="debugClick('Sector')" title="Crear nuevo sector">+</button>
                             </div>
+                            @endif
                         </div>
                     </div>
 
-                    <div class="form-grupo" hidden aria-hidden="true">
-                        <label for="equipoFacturaIdProveedor">Proveedor (factura)</label>
-                        <select id="equipoFacturaIdProveedor" class="form-control" tabindex="-1" aria-hidden="true">
+                    <div class="form-grupo">
+                        <label for="equipoFacturaPuestoId">Puesto</label>
+                        <select id="equipoFacturaPuestoId" name="puesto_id" class="form-control" disabled>
                             <option value="">— Sin especificar —</option>
-                            @foreach(\App\Models\Proveedor::activos()->orderBy('proveedor')->get() as $p)
-                                <option value="{{ $p->idProveedor }}">{{ $p->proveedor }}</option>
-                            @endforeach
                         </select>
+                        <small id="equipoFacturaPuestoHint" class="texto-ayuda">Seleccione ubicación y sector para ver puestos.</small>
                     </div>
-                </div>
 
-                <aside class="modal-equipo-col modal-equipo-col-side">
                     <div class="form-grupo">
                         <label for="equipoFacturaObservacion">Observación</label>
                         <textarea id="equipoFacturaObservacion" name="observacion" rows="5" class="form-control"></textarea>
-                    </div>
-
-                    <div class="form-grupo" id="equipoFacturaAtributosBlock" hidden>
-                        <div class="equipo-atributos-header">
-                            <label>Atributos</label>
-                            <button type="button" class="btn btn-agregar-entidad btn-atributos-gestor" id="btnAbrirGestorAtributosEquipoFactura" title="Crear atributo">+</button>
-                        </div>
-                        <div id="equipoFacturaAtributosContainer" class="equipo-atributos-container"></div>
-                    </div>
-
-                    <div class="form-grupo form-grupo-imagen">
-                        <label for="equipoFacturaImagen">Imagen del equipo</label>
-                        <input type="file" id="equipoFacturaImagen" name="imagen" accept="image/*" class="form-control-file-input">
-                        <div class="preview-imagen preview-imagen--modal" id="previewImagenFactura">
-                            <div class="preview-imagen-container">
-                                <img id="previewImgTagFactura" src="">
-                                <button type="button" id="btnEliminarImagenFactura" class="btn-eliminar-imagen" style="display: none;" title="Eliminar imagen">&times;</button>
-                            </div>
-                            <div class="placeholder" id="previewPlaceholderFactura">Tocá para elegir imagen</div>
-                        </div>
-                        <small class="form-grupo-imagen-hint">Formatos: JPG, PNG, GIF. Máx. 2&nbsp;MB</small>
                     </div>
 
                     <div id="equipoFacturaPanelFactura" class="equipo-panel-factura equipo-panel-factura--desde-factura">
@@ -515,6 +622,39 @@
                                 <dd id="equipoFacturaPanelPrecio">—</dd>
                             </div>
                         </dl>
+                    </div>
+
+                    <div class="form-grupo" hidden aria-hidden="true">
+                        <label for="equipoFacturaIdProveedor">Proveedor (factura)</label>
+                        <select id="equipoFacturaIdProveedor" class="form-control" tabindex="-1" aria-hidden="true">
+                            <option value="">— Sin especificar —</option>
+                            @foreach(\App\Models\Proveedor::activos()->orderBy('proveedor')->get() as $p)
+                                <option value="{{ $p->idProveedor }}">{{ $p->proveedor }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+
+                <aside class="modal-equipo-col modal-equipo-col-side">
+                    <div class="form-grupo" id="equipoFacturaAtributosBlock" hidden>
+                        <div class="equipo-atributos-header">
+                            <label>Atributos</label>
+                            <button type="button" class="btn btn-agregar-entidad btn-atributos-gestor" id="btnAbrirGestorAtributosEquipoFactura" title="Crear atributo">+</button>
+                        </div>
+                        <div id="equipoFacturaAtributosContainer" class="equipo-atributos-container"></div>
+                    </div>
+
+                    <div class="form-grupo form-grupo-imagen">
+                        <label for="equipoFacturaImagen">Imagen del equipo</label>
+                        <input type="file" id="equipoFacturaImagen" name="imagen" accept="image/*" class="form-control-file-input">
+                        <div class="preview-imagen preview-imagen--modal" id="previewImagenFactura">
+                            <div class="preview-imagen-container">
+                                <img id="previewImgTagFactura" src="">
+                                <button type="button" id="btnEliminarImagenFactura" class="btn-eliminar-imagen" style="display: none;" title="Eliminar imagen">&times;</button>
+                            </div>
+                            <div class="placeholder" id="previewPlaceholderFactura">Tocá para elegir imagen</div>
+                        </div>
+                        <small class="form-grupo-imagen-hint">Formatos: JPG, PNG, GIF. Máx. 2&nbsp;MB</small>
                     </div>
                 </aside>
             </div>
@@ -549,17 +689,14 @@
 <div id="modalOpcionAtributoEquipoFactura" class="modal-overlay" aria-hidden="true" data-modal-focus="#equipoFacturaNuevaOpcionAtributoValor">
     <div class="modal-sector">
         <div class="modal-sector-header">
-            <h2>Nueva Opción</h2>
+            <h2 id="modalOpcionAtributoEquipoFacturaTitulo">Nuevo valor para atributo</h2>
             <button type="button" class="modal-cerrar" onclick="cerrarModalOpcionAtributoEquipoFactura()" aria-label="Cerrar">&times;</button>
         </div>
         <form id="formOpcionAtributoEquipoFactura" class="modal-sector-body">
             <input type="hidden" id="equipoFacturaOpcionAtributoId" value="">
+            <input type="hidden" id="equipoFacturaOpcionAtributoNombre" value="">
             <div class="form-grupo">
-                <label for="equipoFacturaOpcionAtributoNombre">Atributo</label>
-                <input type="text" id="equipoFacturaOpcionAtributoNombre" class="form-control" readonly>
-            </div>
-            <div class="form-grupo">
-                <label for="equipoFacturaNuevaOpcionAtributoValor">Opción *</label>
+                <label for="equipoFacturaNuevaOpcionAtributoValor">Valor</label>
                 <input type="text" id="equipoFacturaNuevaOpcionAtributoValor" maxlength="30" required autocomplete="off" class="form-control">
             </div>
             <div class="modal-sector-footer">
@@ -637,6 +774,7 @@
             <input type="hidden" name="proveedor_id" id="materialFacturaProveedorId">
             <input type="hidden" name="proveedor_nombre" id="materialFacturaProveedorNombre">
             <input type="hidden" name="precio_unitario" id="materialFacturaPrecioUnitario">
+            <input type="hidden" name="tiene_series" id="materialFacturaTieneSeries" value="0">
             <div class="form-grupo">
                 <label for="materialFacturaFamilia">Familia</label>
                 <div class="input-group">
@@ -684,6 +822,10 @@
             <div class="form-grupo">
                 <label for="materialFacturaStock">Stock</label>
                 <input type="number" id="materialFacturaStock" name="stock" required min="0" step="0.0001" autocomplete="off">
+            </div>
+            <div class="form-grupo" id="materialFacturaSeriesGrupo" hidden>
+                <label for="materialFacturaSeries">Series</label>
+                <textarea id="materialFacturaSeries" name="series" rows="4" maxlength="10000" autocomplete="off" placeholder="SERIE1-SERIE2-SERIE3"></textarea>
             </div>
             <div class="modal-sector-footer">
                 <button type="button" class="btn btn-secundario" onclick="omitirMaterialActualFactura()">Cancelar</button>

@@ -1,0 +1,12 @@
+body[data-user-level="2"] .desktop-area form[method="post" i]:not([action$="/logout"]):not(.role-two-allowed),
+body[data-user-level="2"] .desktop-area button:not(.modal-cerrar):not(#btnHistorialEquipo):not(.role-two-allowed),
+body[data-user-level="2"] .desktop-area .btn:not(.btn-link):not(#btnHistorialEquipo):not(.role-two-allowed),
+body[data-user-level="2"] .embedded-page form[method="post" i]:not([action$="/logout"]):not(.role-two-allowed),
+body[data-user-level="2"] .embedded-page button:not(.modal-cerrar):not(#btnHistorialEquipo):not(.role-two-allowed),
+body[data-user-level="2"] .embedded-page .btn:not(.btn-link):not(#btnHistorialEquipo):not(.role-two-allowed) {
+    display: none !important;
+}
+
+body[data-user-level="1"] .topbar-actions .dolar-ticker {
+    display: none;
+}
